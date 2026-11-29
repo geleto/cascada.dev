@@ -220,9 +220,11 @@ export function createRenderer(provenance, { profile = 'full' } = {}) {
       (property?.typeDescription ? md(property.typeDescription) : '') +
       (property ? `<p class="ref-contract-type"><code>${escape(property.name)}</code><span class="ref-type">${escape(property.displayType)}</span></p>` : '') +
       (inputLinks ? `<div class="ref-contract-links">${inputLinks}</div>` : '');
-    const returnBody = (reference.result.description !== reference.info.result ? md(reference.result.description) : '') +
-      (reference.result.tool ? `<h4>Tool execution</h4>${md(reference.result.tool)}` : '') +
-      (hasReturnReference(reference) ? '<div class="ref-contract-links"><a href="#section-return">Full return reference</a></div>' : '');
+    const hasReturnTab = hasReturnReference(reference);
+    const returnPreview = text => md(hasReturnTab ? text.split('\n\n', 1)[0] : text);
+    const returnBody = (reference.result.description !== reference.info.result ? returnPreview(reference.result.description) : '') +
+      (reference.result.tool ? `<h4>Tool execution</h4>${returnPreview(reference.result.tool)}` : '') +
+      (hasReturnTab ? '<div class="ref-contract-links"><a href="#section-return">Full return reference</a></div>' : '');
     return `<div class="ref-contract">${contractRow('Input', inputSummary, inputBody, 'component-input')}${contractRow('Return', markdown.renderInline(reference.info.result), returnBody, 'results')}</div>`;
   }
   function returns(reference) {

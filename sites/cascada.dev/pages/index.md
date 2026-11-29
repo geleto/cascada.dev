@@ -26,9 +26,9 @@ home: true
 
 <div class="why-copy">
 
-Modern applications often spend much of their time waiting - fetching pages, calling web APIs, waiting for AI models to respond, querying databases… Operations often take seconds, even minutes.
+Modern applications spend much of their time waiting - fetching pages, calling web APIs, waiting for AI models to respond, querying databases… Operations often take seconds, even minutes.
 
-Your code already says what depends on what. Cascada follows these logical dependencies to run independent operations concurrently, waiting only for the results they need. **No `async`, no `await`, no juggling promises.**
+Write your logic as plain sequential code - no `async`, no `await`, no juggling promises. Your code already says what depends on what, so Cascada runs independent operations concurrently, each waiting only for the results it needs. **The results are guaranteed to be identical to sequential execution - only much faster.**
 
 Orchestrate workflows with **[CascadaScript](/cascada-script/)**, a simple scripting language with familiar syntax, or generate prompts, HTML and other text with **[Cascada Template](/cascada-template/)**. Both run inside your existing JavaScript and TypeScript applications and AI agents.
 
@@ -92,9 +92,7 @@ Every operation starts as soon as its inputs are ready, waiting only when it act
 
 ## Concurrent execution<br> Sequential results {id="results-title"}
 
-Operations can run and finish out of order, but Cascada guarantees that their outputs are assembled exactly as if the script had run sequentially.
-
-**No `async`, no `await`, no manual orchestration.** Just write your logic in the familiar, sequential style. Cascada handles the concurrency.
+Operations can start and finish in any order, but Cascada assembles their outputs exactly as if the script had run sequentially. Arrays, objects and text always come out in the order you wrote them.
 
 <div class="workflow-explanation">
 

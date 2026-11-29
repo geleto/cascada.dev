@@ -13,7 +13,7 @@ const defaults = Config({
   model: openai('gpt-4o-mini')
 });
 
-// Stream a list of models to compare.
+// Stream each complete model name as it arrives.
 const findProducts = LLMAgent.withTemplate.asStream({
   inputSchema: z.object({
     productName: z.string(),
@@ -44,6 +44,7 @@ const summarizeProduct = LLMAgent.withTemplate({
 const compare = Script.loadsScript({
   loader: new FileSystemLoader('./'),
   script: 'headphones.cas',
+  // Make these components and APIs available to the script.
   context: {
     findProducts, summarizeProduct,
     fetchSpecs, fetchReviews, fetchPrice

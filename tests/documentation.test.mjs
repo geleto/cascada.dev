@@ -24,7 +24,7 @@ const idsOf = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 const routes = createReferenceRoutes(referenceSelections());
 const readPage = path => read(`${output}/${routes.resolve(new URL(path, 'https://casai.run'))?.file || path.replace(/^\//, '') + (path.endsWith('/') ? 'index.html' : '')}`);
 
-test('workflow articles appear immediately after every matrix and publish one checked source each', async () => {
+test('Blog articles lists every article after the matrix and publishes one checked source each', async () => {
   const articles = JSON.parse(read('sites/casai.run/docs/matrix/articles/index.json'));
   const blog = read(`${output}/blog/index.html`);
   const feed = read(`${output}/feed.xml`);
@@ -36,8 +36,9 @@ test('workflow articles appear immediately after every matrix and publish one ch
     try {
       const panel = dom.window.document.querySelector('.ref-shell').nextElementSibling;
       assert.ok(panel.matches('[data-workflow-articles]'), 'article links directly follow the matrix');
+      assert.equal(panel.querySelector('h2').textContent, 'Blog articles');
       assert.ok(panel.nextElementSibling.matches('[data-guide]'), 'chapters follow the article links');
-      assert.deepEqual([...panel.querySelectorAll('a')].map(a => a.getAttribute('href')), articles.map(a => `/posts/${a.slug}/`));
+      assert.deepEqual([...panel.querySelectorAll('ul > li > a')].map(a => a.getAttribute('href')), articles.map(a => `/posts/${a.slug}/`));
     } finally { dom.window.close(); }
   }
   for (const article of articles) {

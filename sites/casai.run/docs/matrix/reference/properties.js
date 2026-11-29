@@ -5,11 +5,16 @@ export const commonProperties = {
   telemetry: { detail: 'Telemetry' },
   timeout: { detail: 'Timeout' },
   inputAudioFormat: { detail: 'AudioFormat', origin: 'ai-sdk', nativeDocs: 'TranscriberStream_settings' },
+  sourceFormat: entry('Original layout of headerless PCM that needs conversion.', {
+    section: 'source', scope: 'family', origin: 'casai', detail: 'PcmSourceFormat',
+    locations: ['construction', 'run'], inheritance: 'Replaced as a whole value.',
+    notes: 'Omit for a WAV, Web Audio AudioBuffer, or media that FFmpeg can probe. For headerless numeric sample arrays, supply sampleRate and channels. For opaque bytes or raw chunk streams, also supply encoding. A direct call can omit sourceFormat for raw bytes already matching inputAudioFormat. FFmpeg needs a source description for headerless media even at the model rate.',
+  }),
   outputAudioFormat: { detail: 'AudioFormat' },
   fileAudioTarget: entry('Accepted encoded-file target for completed Transcriber.loadsAudio.', {
     section: 'source', scope: 'family', sourceModes: ['audio-resource'], detail: 'FileAudioTarget', origin: 'casai',
     locations: ['construction', 'run'], inheritance: 'Replaced as a whole value.',
-    notes: 'Configure a native output format and encoder, optional rate/channels/sampleFormat constraints and byte/duration limits. Compatible accepted alternatives are copied before converting to the primary target. Copy compatibility and reported format use inspected native metadata, not certification of every packet; later playlist format changes may go undetected. Mutually exclusive with inputAudioFormat; unavailable on streaming transcription or Translator. Clear it when changing to .withAudio.',
+    notes: 'Configure a native output format and encoder, optional sample constraints and byte/duration limits. Compatible alternatives can be copied, using inspected native metadata. Later playlist format changes may go undetected. Choose a container the SDK can identify, such as WAV or FLAC. An unidentified non-WAV output fails before a provider request. Use this setting for completed file transcription and clear it when switching to raw audio or .withAudio.',
   }),
   mediaSettings: entry('Native settings for opening or adapting media and selecting its audio.', {
     section: 'source', scope: 'family', sourceModes: ['audio-resource'], detail: 'MediaSettings', origin: 'casai',
@@ -133,8 +138,8 @@ export const componentProperties = {
   },
   Transcriber: {
     download: { sourceModes: ['text', 'async-script', 'function', 'async-script-name'], notes: 'Native encoded-file URL download only, with SDK address/redirect and byte-limit handling. The inspected default is 2 GiB; always set an application-appropriate maxBytes for model-selected URLs. Excluded from raw streaming and .loadsAudio, which uses FFmpeg.' },
-    audio: entry('Encoded recording bytes/ArrayBuffer, base64 or a native URL without inputAudioFormat; raw bytes/ArrayBuffer or a fresh native stream with inputAudioFormat.', { section: 'essential', origin: 'ai-sdk', notes: 'Node Buffer is a Uint8Array. Raw bytes must match the declared format. A raw stream without a format is invalid. Native URL objects use the SDK downloader; strings remain encoded audio. .loadsAudio prepares paths/URLs or supplied encoded bytes/byte streams with FFmpeg. .withAudio resets inherited preparation. Plain model tool arguments use URLs through the SDK downloader. .loadsAudio.asTool requires configured audio, including inheritance; model arguments cannot replace it. Trusted ordinary/run calls retain explicit source overrides. Explicit Function/Script workflows handle dynamic native resources and application-defined payloads.' }),
-    inputAudioFormat: { section: 'adapted', origin: 'ai-sdk', required: 'Required by invocation for raw input unless configured. Raw-input tools require it in finished configuration.', notes: 'On ordinary Transcriber, this setting selects native streaming execution and a completed transcript. Direct raw input must already match the format. .loadsAudio converts to this explicit target; mediaSettings.format describes the source container instead. Completed raw ComponentConfig annotations require this selector.' },
+    audio: entry('A File, Blob, encoded bytes, base64 or URL for file transcription. For raw model input, supply WAV, AudioBuffer, headerless samples or a fresh raw stream.', { section: 'essential', origin: 'ai-sdk', notes: 'Node Buffer is a Uint8Array. Casai reads the source layout from a WAV or Web Audio AudioBuffer. Use sourceFormat for headerless PCM that needs conversion. A raw stream without a format is invalid. Native URL objects use the SDK downloader; strings remain encoded audio. .loadsAudio prepares paths/URLs or supplied encoded bytes/byte streams with FFmpeg. .withAudio resets inherited preparation. Plain model tool arguments use URLs through the SDK downloader. .loadsAudio.asTool requires configured audio, including inheritance; model arguments cannot replace it. Trusted ordinary/run calls retain explicit source overrides. Explicit Function/Script workflows handle dynamic native resources and application-defined payloads.' }),
+    inputAudioFormat: { section: 'adapted', origin: 'ai-sdk', required: 'Required by invocation for raw input unless configured. Raw-input tools require it in finished configuration.', notes: 'On ordinary Transcriber, this setting selects native streaming execution and a completed transcript. With a PCM target, Casai converts supplied WAV or described PCM in the browser or Node.js. .loadsAudio uses FFmpeg for other codecs; mediaSettings.format describes the source container instead. Completed raw ComponentConfig annotations require this selector.' },
   },
   SpeechGenerator: {
     text: { section: 'essential', origin: 'ai-sdk', nativeDocs: 'SpeechGeneratorStream_settings', detail: 'SpeechTextPart', appliesTo: 'Each text part in an iterable or stream', notes: 'A script or function preparer may return a fresh text stream. Non-string input requires native streaming support; an ordinary call collects the generated audio into a file. Text-part objects belong inside an iterable or stream.' },
@@ -146,8 +151,8 @@ export const componentProperties = {
   },
   Translator: {
     toModelOutput: { required: 'Optional, including on finished tools.', notes: 'The default sends only translationText to the model. The execution result retains source/translated text and serialized audio for the application and custom formatter. Audio-only output may give empty model text; optionally package audio using its actual known layout. No format guessing, mandatory formatter or new missing-text error.' },
-    audio: entry('Raw audio bytes/ArrayBuffer or a fresh ReadableStream of Uint8Array or base64 chunks.', { section: 'essential', origin: 'ai-sdk', notes: 'A completed result requires finite input and native completion. Bytes match inputAudioFormat; use .loadsAudio or an explicit preparer to decode encoded recordings. Configured finite bytes can be reused; configured streams remain single-use.' }),
-    inputAudioFormat: { section: 'essential', origin: 'ai-sdk', required: 'Required by invocation unless configured; required in finished tool configuration.', notes: 'Direct raw input must already match the format. .loadsAudio converts to this explicitly supplied target.' },
+    audio: entry('WAV, AudioBuffer, headerless PCM, or a fresh stream of raw byte or base64 chunks.', { section: 'essential', origin: 'ai-sdk', notes: 'A completed result requires finite input and native completion. Casai prepares a WAV or AudioBuffer directly, and converts described headerless PCM. Use .loadsAudio for other encoded recordings. Configured finite bytes can be reused; configured streams remain single-use.' }),
+    inputAudioFormat: { section: 'essential', origin: 'ai-sdk', required: 'Required by invocation unless configured; required in finished tool configuration.', notes: 'A PCM target specifies the rate for mono PCM16. Casai converts WAV or described PCM to this target. .loadsAudio prepares other encoded media in Node.js.' },
     targetLanguage: { section: 'essential', origin: 'ai-sdk', required: 'Required by invocation unless configured; required in finished tool configuration.' },
   },
   VoiceAgentBackend: {
@@ -160,7 +165,7 @@ export const componentProperties = {
 
 componentProperties.TranscriberStream = {
   inputAudioFormat: componentProperties.Transcriber.inputAudioFormat,
-  audio: entry('Raw audio bytes/ArrayBuffer or a fresh ReadableStream of Uint8Array or base64 chunks.', { section: 'essential', origin: 'ai-sdk', notes: 'Encoded file data requires .loadsAudio or an explicit preparer. Reusing a known ReadableStream through Casai is rejected. Finite bytes are wrapped in a fresh stream per invocation.' }),
+  audio: entry('WAV, AudioBuffer, headerless PCM, or a fresh stream of raw byte or base64 chunks.', { section: 'essential', origin: 'ai-sdk', notes: 'Encoded file data requires .loadsAudio or an explicit preparer. Reusing a known ReadableStream through Casai is rejected. Finite bytes are wrapped in a fresh stream per invocation.' }),
 };
 componentProperties.TranslatorStream = {
   audio: componentProperties.Translator.audio,

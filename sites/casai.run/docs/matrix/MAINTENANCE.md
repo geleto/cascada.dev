@@ -126,6 +126,8 @@ For example, LLMAgent's summary is “Generate text or structured answers, and c
 
 ### Configuration, methods and results
 
+Use each form’s Return tab for field types, final-value availability and tool projections. The first paragraph of `resultDescription` and `toolResult` also appears in the compact Return row. Put longer contract details in subsequent paragraphs. Forms with simple application values keep the complete explanation in the row. In the chapters, keep comparisons across components and worked examples of consuming results, handling pauses or owning a stream. Link field lookups to the selected form with `?view=return#return`.
+
 The default is native description reuse, not a locally rewritten catalog. Unchanged settings such as model, headers, provider options, sampling, retry controls, token usage and native result methods retain their upstream descriptions. The generator also inspects the corresponding native operation's settings, so redeclared Casai types do not erase the original documentation.
 
 Keep the native type/description/source in `upstream`. Put local behavior in `required`, `default`, `locations`, `override`, `inheritance`, `notes` and `adaptation`; replace `description` only when the native explanation would be misleading. `descriptionOrigin` identifies the displayed prose's owner. For example, headers retain the SDK's HTTP-provider qualification, while Casai's invocation-location rules are separate fields.

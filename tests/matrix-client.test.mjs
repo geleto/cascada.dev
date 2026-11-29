@@ -604,6 +604,8 @@ test('return summaries follow variants and old result field links still open', a
   assert.match(ui.$('#results .ref-contract-body').textContent, /completed text or parsed structured application value/);
   assert.equal(ui.$('#results .ref-member'), null, 'Full field lists belong in Return');
   assert.match(ui.$('#return').textContent, /Tool execution/);
+  assert.match(ui.$('#return').textContent, /provider calls with deferred results/);
+  assert.doesNotMatch(ui.$('#results .ref-contract-body').textContent, /provider calls with deferred results/, 'Detailed completion rules belong in Return');
 });
 
 test('Return tabs follow result complexity and keyboard navigation skips unavailable tabs', async t => {
@@ -710,9 +712,11 @@ test('input help explains concrete values and how the selected source uses conte
   assert.match(ui.$('.ref-source-summary').textContent, /JavaScript function.*prompt.*context/);
   assert.match(input().textContent, /validates application values when inputSchema is configured/);
   await ui.click('[data-component-choice="Transcriber"]');
-  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | URL | Uint8Array | ArrayBuffer | ReadableStream<string | Uint8Array>');
-  assert.match(input().textContent, /Encoded audio bytes\/base64/);
-  assert.match(input().textContent, /raw bytes\/a fresh stream with a format/);
+  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | URL | Uint8Array… | ArrayBuffer… | Blob | File | AudioBuffer… | Int16Array… | Int32Array… | Float32Array… | Float64Array… | ReadableStream<…>');
+  assert.match(input().textContent, /encoded file, bytes, base64 or a native URL/);
+  assert.match(input().textContent, /reads the source format from a WAV or AudioBuffer/);
+  assert.match(input().textContent, /headerless sample arrays, supply the sample rate and channel count/);
+  assert.match(input().textContent, /fresh raw stream can go straight to a matching model format/);
   await ui.click('[data-component-choice="Decision"]');
   assert.match(input().textContent, /ordered array of text, file and JSON parts/);
   await ui.click('[data-component-choice="ImageGenerator"]');

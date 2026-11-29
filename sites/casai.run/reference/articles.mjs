@@ -19,5 +19,5 @@ export async function configureArticles(eleventy, siteRoot, revision) {
       permalink: `/posts/${article.slug}/`,
     });
   }
-  return `<aside class="ref-articles" data-workflow-articles aria-labelledby="ref-articles-title"><h2 id="ref-articles-title">Workflow articles</h2><ul>${articles.map(article => `<li><a href="/posts/${article.slug}/">${escape(article.title)}</a><p>${escape(article.description)}</p></li>`).join('')}</ul></aside>`;
+  return `<aside class="ref-articles" data-workflow-articles aria-labelledby="ref-articles-title"><h2 id="ref-articles-title">Blog articles</h2><ul>${articles.map(article => `<li><a href="/posts/${article.slug}/">${escape(article.title)}</a><p>${escape(article.description)}</p></li>`).join('')}</ul></aside>`;
 }

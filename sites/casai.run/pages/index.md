@@ -31,7 +31,9 @@ description: Build AI agents and workflows in JavaScript and TypeScript. Compose
 
 AI agents spend most of their time waiting. They wait for models, tools, web pages, APIs and databases - sometimes for seconds, even minutes.
 
-Casai makes AI workflows easier to write and faster to run with [CascadaScript](https://cascada.dev/cascada-script/) - a simple scripting language, instantly familiar to JavaScript and Python developers. You express your workflow in normal, sequential code, without wiring up a graph. Under the hood, the runtime follows logical dependencies to run all independent operations concurrently, starting each as soon as its inputs are ready. The results are identical to sequential execution, but your workflow can finish much faster. ([See a workflow in action ↓](#concurrency))
+Casai makes AI workflows easier to write and faster to run with [CascadaScript](https://cascada.dev/cascada-script/) - a simple scripting language, instantly familiar to JavaScript and Python developers.
+
+Write your workflow as plain sequential code - no graph to wire up, no `async`, no `await`. The runtime follows its logical dependencies to run independent operations concurrently, starting each as soon as its inputs are ready. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
 
 ### Components {id="why-components-title"}
 
@@ -50,21 +52,19 @@ Agents, templates, scripts and your own functions share a [consistent interface]
 Define components in JavaScript or TypeScript. Combine them with your own APIs and libraries in [CascadaScript](https://cascada.dev/cascada-script/).
 {.lead}
 
-The example is normal, sequential code. Specs, reviews and price are fetched concurrently, and the summary starts as soon as all three are ready.
-
-**No `async`, no `await`, no juggling promises inside your script.** [Cascada](https://cascada.dev), the runtime behind [CascadaScript](https://cascada.dev/cascada-script/), follows the logical dependencies in your code. Everything that can run concurrently, does.
-
-Operations can finish in any order, but **their outputs are assembled exactly as if the script had run sequentially**.
+The example is plain sequential code. Specs, reviews and price don't depend on each other, so [Cascada](https://cascada.dev), the runtime behind [CascadaScript](https://cascada.dev/cascada-script/), fetches them concurrently. The summary starts as soon as all three are ready.
 
 </div>
 <figure class="code-panel">
 <figcaption><span><a href="https://cascada.dev/cascada-script/">CascadaScript</a> · product summary</span><button class="copy-button" type="button" aria-label="Copy product summary example" hidden>Copy</button></figcaption>
 
 ```cascada {tabindex="0" aria-label="Product summary example" data-language="cascada"}
+// The runtime runs these independent lookups concurrently.
 var specs = fetchSpecs(product)
 var reviews = fetchReviews(product)
 var price = fetchPrice(product)
 
+// Summarizing starts as soon as all three results are ready.
 return summarizeProduct({
   product: product,
   specs: specs,
