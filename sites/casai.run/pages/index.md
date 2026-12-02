@@ -31,9 +31,9 @@ description: Build AI agents and workflows in JavaScript and TypeScript. Compose
 
 AI agents spend most of their time waiting. They wait for models, tools, web pages, APIs and databases - sometimes for seconds, even minutes.
 
-Casai makes AI workflows easier to write and faster to run with [CascadaScript](https://cascada.dev/cascada-script/) - a simple scripting language, instantly familiar to JavaScript and Python developers.
+Casai makes AI workflows easier to write and faster to run. Define agents, prompts and tools in JavaScript or TypeScript, then orchestrate them with [CascadaScript](https://cascada.dev/cascada-script/) - a simple scripting language, instantly familiar to JavaScript and Python developers.
 
-Write your workflow as plain sequential code - no graph to wire up, no `async`, no `await`. The runtime follows its logical dependencies to run independent operations concurrently, starting each as soon as its inputs are ready. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
+Write your workflow as plain sequential code - no `async`, no `await`, no graph to wire up. The runtime follows its logical dependencies to run independent operations concurrently, starting each as soon as its inputs are ready. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
 
 ### Components {id="why-components-title"}
 
