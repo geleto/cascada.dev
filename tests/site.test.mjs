@@ -142,7 +142,7 @@ test('homepages share current examples and Casai publishes the canonical compone
   assert.equal(casai.querySelector('[data-simple-heading] .ref-description').textContent, catalog.find(component => component.name === 'LLMAgent').shortDescription);
   assert.equal(casai.querySelector('.ref-customize').open, false);
   assert.ok(![...casai.querySelectorAll('h3')].some(heading => heading.textContent === 'Use tools across components'));
-  const toolSection = [...casai.querySelectorAll('h3')].find(heading => heading.textContent === 'Turn a component into a tool').closest('.feature-copy');
+  const toolSection = [...casai.querySelectorAll('h2')].find(heading => heading.textContent === 'Turn almost any component into a tool').closest('.feature-copy');
   assert.match(toolSection.textContent, /Use these tools alongside AI SDK tools and MCP tools/);
   for (const document of [cascada, casai]) {
     for (const code of document.querySelectorAll('code.language-cascada, code.language-typescript')) {

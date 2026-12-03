@@ -14,6 +14,8 @@ description: Build AI agents and workflows in JavaScript and TypeScript. Compose
 **AI orchestration<br class="desktop-break"> for JavaScript and TypeScript**
 {.tagline}
 
+<div class="home-actions"><a class="home-button" href="#get-started">Get started <span aria-hidden="true">↓</span></a></div>
+
 **Casai is in active development.** APIs and syntax may change. [Feedback](https://github.com/geleto/casai/issues) and contributions are welcome.
 {.development-note}
 
@@ -29,11 +31,11 @@ description: Build AI agents and workflows in JavaScript and TypeScript. Compose
 
 ### Simple code. Concurrent workflows.
 
-AI agents spend most of their time waiting. They wait for models, tools, web pages, APIs and databases - sometimes for seconds, even minutes.
+**AI agents spend most of their time waiting.** They wait for models, tools, web pages, APIs and databases - sometimes for seconds, even minutes.
 
-Casai makes AI workflows easier to write and faster to run. Define agents, prompts and tools in JavaScript or TypeScript, then orchestrate them with [CascadaScript](https://cascada.dev/cascada-script/) - a simple scripting language, instantly familiar to JavaScript and Python developers.
+Normally, speeding that up means either juggling async code by hand or forcing your logic into rigid graphs and state machines where fast steps wait at chokepoints for slow ones.
 
-Write your workflow as plain sequential code - no `async`, no `await`, no graph to wire up. The runtime follows its logical dependencies to run independent operations concurrently, starting each as soon as its inputs are ready. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
+Casai makes AI workflows easier to write and faster to run. Define agents, prompts and tools in JavaScript or TypeScript, then orchestrate them as plain sequential [CascadaScript](https://cascada.dev/cascada-script/) - no `async`, no `await`, no graph to wire up. The runtime follows your logic to run independent operations concurrently, starting each as soon as its inputs are ready. The results are guaranteed to be identical to sequential execution - only much faster. ([See a workflow in action ↓](#concurrency))
 
 ### Components {id="why-components-title"}
 
@@ -52,7 +54,9 @@ Agents, templates, scripts and your own functions share a [consistent interface]
 Define components in JavaScript or TypeScript. Combine them with your own APIs and libraries in [CascadaScript](https://cascada.dev/cascada-script/).
 {.lead}
 
-The example is plain sequential code. Specs, reviews and price don't depend on each other, so [Cascada](https://cascada.dev), the runtime behind [CascadaScript](https://cascada.dev/cascada-script/), fetches them concurrently. The summary starts as soon as all three are ready.
+Graph and state-machine frameworks already make you learn a new language - just one where loops, conditionals, state, and fan-out are wired up through verbose API calls. [CascadaScript](https://cascada.dev/cascada-script/) gives you real, familiar code instead.
+
+The example is plain sequential code. Specs, reviews and price don’t depend on each other, so [Cascada](https://cascada.dev), the runtime behind [CascadaScript](https://cascada.dev/cascada-script/), fetches them concurrently. The summary starts as soon as all three are ready.
 
 </div>
 <figure class="code-panel">
@@ -92,13 +96,19 @@ Share models, tools and defaults with [`Config`](/documentation/reference/config
 
 </div>
 {{ casaiSimpleMatrix | safe }}
+</div>
+</section>
 
-<div class="component-tools feature-grid">
+<section id="tools" class="feature" aria-labelledby="tools-title">
+<div class="container feature-grid">
 <div class="feature-copy">
 
-### Turn a component into a tool
+## Turn almost any component into a tool {id="tools-title"}
 
-Let an agent delegate work to almost any component. Add [`.asTool`](/documentation/reference/llmagent_withtemplate_astool/#component-factories), describe its task and declare its arguments with [`inputSchema`](/documentation/reference/llmagent_withtemplate_astool/?options=withTemplate%2CasTool&view=config#property-inputSchema). A [template](https://cascada.dev/cascada-template/), script or function turns those arguments into the prompt or other input the component needs. It remains callable directly from your code.
+Let an agent delegate work to other agents, templates, scripts, functions, and more.
+{.lead}
+
+Add [`.asTool`](/documentation/reference/llmagent_withtemplate_astool/#component-factories), describe its task and declare its arguments with [`inputSchema`](/documentation/reference/llmagent_withtemplate_astool/?options=withTemplate%2CasTool&view=config#property-inputSchema). A [template](https://cascada.dev/cascada-template/), script or function turns those arguments into the prompt or other input the component needs. It remains callable directly from your code.
 
 Here, a research agent calls a page summarizer and receives a short summary, keeping the full page text out of its conversation.
 
@@ -111,10 +121,9 @@ Use these tools alongside [AI SDK tools](https://ai-sdk.dev/docs/ai-sdk-core/too
 {% codeExample "page-summary.ts", "TypeScript · an agent with a summary tool", "Agent with a reusable page summary tool", "page-summary-code" %}
 
 </div>
-</div>
 </section>
 
-<section id="concurrency" class="feature" aria-labelledby="concurrency-title">
+<section id="concurrency" class="feature feature-tinted feature-reversed" aria-labelledby="concurrency-title">
 <div class="container feature-grid">
 <div class="feature-copy">
 
@@ -175,7 +184,7 @@ Your app can also display generated text or play supported audio as it arrives. 
 </div>
 </section>
 
-<section id="get-started" class="feature feature-tinted" aria-labelledby="start-title">
+<section id="get-started" class="feature" aria-labelledby="start-title">
 <div class="container feature-grid">
 <div class="feature-copy">
 

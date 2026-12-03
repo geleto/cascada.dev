@@ -28,9 +28,11 @@ home: true
 
 <div class="why-copy">
 
-Modern applications spend much of their time waiting - fetching pages, calling web APIs, prompting AI models, querying databases. Operations often take seconds, even minutes.
+**Modern applications spend much of their time waiting** - fetching pages, calling web APIs, prompting AI models, querying databases. Operations often take seconds, even minutes.
 
-Normally, speeding that up means wiring concurrency by hand. With Cascada, you write plain sequential code instead - no `async`, no `await`, no promises. Your code already says what depends on what, so Cascada runs independent operations concurrently, each waiting only for the results it needs. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
+Normally, speeding that up means running tasks at the same time by hand - tangled code juggling what overlaps and what waits, while unpredictable timing breeds race conditions and bugs that are hard to reproduce.
+
+With Cascada, you write plain sequential code instead - no `async`, no `await`, no promises. Your logic already shows what depends on what, so Cascada runs independent operations concurrently, each waiting only for the results it needs. The results are guaranteed to be identical to sequential execution - only much faster. ([See a workflow in action ↓](#concurrency))
 
 Orchestrate workflows with **[CascadaScript](/cascada-script/)** or generate prompts, HTML and other text with **[Cascada Template](/cascada-template/)**. Both run inside your existing JavaScript and TypeScript applications and AI agents.
 
@@ -80,6 +82,8 @@ Across statements, within expressions, inside function calls, at each loop itera
 {.lead}
 
 Every operation starts as soon as its inputs are ready, waiting only when it actually depends on another result.
+
+**Every step sees its own moment in time.** You can change a variable or property while earlier operations are still using its previous version - earlier steps keep the old one, the change runs without waiting, and future reads see the new version as soon as it settles.
 
 **Streaming isn’t a special case.** In Cascada, any loop is stream processing - a regular `for` loop processes each item as it arrives, runs independent iterations concurrently, and assembles the results in the intended order.
 
@@ -279,7 +283,7 @@ Write a research brief on {{ topic }}:
 Build AI agents and workflows with [Casai](https://casai.run), a TypeScript library built on Cascada and the [Vercel AI SDK](https://ai-sdk.dev/docs/introduction), with all of Cascada’s concurrency features.
 {.lead}
 
-Compose model calls, tools, and structured outputs into reusable components. Define your workflows in [CascadaScript](/cascada-script/) and your prompts in [Cascada templates](/cascada-template/).
+Compose model calls, tools, and structured outputs into reusable components. Define your workflows in [CascadaScript](/cascada-script/) and your prompts in [Cascada templates](/cascada-template/) - real control flow instead of wiring loops, conditionals, and fan-out through graph APIs.
 
 The same headphones example shown above, now with [Casai](https://casai.run) components. Explore the components, orchestration code, and workflow in motion.
 
@@ -313,7 +317,7 @@ One agent streams headphone suggestions. Your product APIs fetch specs, reviews 
 <div class="container feature-grid">
 <div class="feature-copy">
 
-## Build your first workflow. {id="start-title"}
+## Build your first workflow {id="start-title"}
 
 Start with a script and the functions you already use.
 {.lead}
