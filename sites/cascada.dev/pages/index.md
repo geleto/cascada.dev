@@ -13,6 +13,8 @@ home: true
 **Concurrency-first scripting and templating<br class="desktop-break"> for JavaScript and TypeScript**
 {.tagline}
 
+<div class="home-actions"><a class="home-button" href="#get-started">Get started <span aria-hidden="true">↓</span></a></div>
+
 **Cascada is in active development.** APIs and syntax may change. [Feedback](https://github.com/geleto/cascada/issues) and contributions are welcome.
 {.development-note}
 
@@ -26,11 +28,11 @@ home: true
 
 <div class="why-copy">
 
-Modern applications spend much of their time waiting - fetching pages, calling web APIs, waiting for AI models to respond, querying databases… Operations often take seconds, even minutes.
+Modern applications spend much of their time waiting - fetching pages, calling web APIs, prompting AI models, querying databases. Operations often take seconds, even minutes.
 
-Write your logic as plain sequential code - no `async`, no `await`, no juggling promises. Your code already says what depends on what, so Cascada runs independent operations concurrently, each waiting only for the results it needs. **The results are guaranteed to be identical to sequential execution - only much faster.**
+Normally, speeding that up means wiring concurrency by hand. With Cascada, you write plain sequential code instead - no `async`, no `await`, no promises. Your code already says what depends on what, so Cascada runs independent operations concurrently, each waiting only for the results it needs. **The results are guaranteed to be identical to sequential execution - only much faster.** ([See a workflow in action ↓](#concurrency))
 
-Orchestrate workflows with **[CascadaScript](/cascada-script/)**, a simple scripting language with familiar syntax, or generate prompts, HTML and other text with **[Cascada Template](/cascada-template/)**. Both run inside your existing JavaScript and TypeScript applications and AI agents.
+Orchestrate workflows with **[CascadaScript](/cascada-script/)** or generate prompts, HTML and other text with **[Cascada Template](/cascada-template/)**. Both run inside your existing JavaScript and TypeScript applications and AI agents.
 
 </div>
 </div>
@@ -79,14 +81,14 @@ Across statements, within expressions, inside function calls, at each loop itera
 
 Every operation starts as soon as its inputs are ready, waiting only when it actually depends on another result.
 
-**Streaming works the same way.** A regular `for` loop starts processing each item as it arrives. Independent iterations run concurrently and can finish in any order, while Cascada assembles their results in the stream's original order. Steps that need the complete result wait for it.
+**Streaming isn’t a special case.** In Cascada, any loop is stream processing - a regular `for` loop processes each item as it arrives, runs independent iterations concurrently, and assembles the results in the intended order.
 
 </div>
 {% codeExample "headphones.cas", "CascadaScript", "Concurrent product comparison example", "headphones-code" %}
 </div>
 </section>
 
-<section class="feature" aria-labelledby="results-title">
+<section id="concurrency" class="feature" aria-labelledby="results-title">
 <div class="container feature-grid">
 <div class="feature-copy">
 
@@ -207,9 +209,9 @@ endfor
 
 Cascada works inside your existing applications, not as a replacement for JavaScript or TypeScript.
 
-Use your existing functions, libraries, APIs, and services directly in [CascadaScript](/cascada-script/). Organize complex workflows into reusable functions and scripts, then import and compose them into larger workflows.
+Keep your libraries, APIs, and services in JavaScript or TypeScript. Pass them - along with your data, functions, and promises - to [CascadaScript](/cascada-script/) through the `context` object, and let CascadaScript orchestrate them into concurrent workflows.
 
-**Concurrency works across the entire composition**, automatically following the logical dependencies between operations, functions and scripts.
+**Concurrency flows across the entire workflow** - from your own functions to reusable CascadaScript functions, imported libraries, inherited scripts, and components - following only their logical dependencies.
 
 </div>
 <figure class="code-panel">
@@ -324,7 +326,7 @@ npm install cascada-engine
 
 Fetch a user's profile and posts concurrently, then combine the results. This example uses [JSONPlaceholder](https://jsonplaceholder.typicode.com/), a public demo API. Replace the helper with your own API calls when you're ready.
 
-<div class="home-actions"><a class="home-button" href="/cascada-script/">Explore CascadaScript <span aria-hidden="true">→</span></a><a href="https://github.com/geleto/cascada">View on GitHub <span aria-hidden="true">↗</span></a></div>
+<div class="home-actions"><a class="home-button" href="/posts/cascada-script-intro/">Read the tutorial <span aria-hidden="true">→</span></a><a href="/cascada-script/">CascadaScript docs <span aria-hidden="true">→</span></a><a href="https://github.com/geleto/cascada">GitHub <span aria-hidden="true">↗</span></a></div>
 
 </div>
 
