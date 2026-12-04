@@ -85,7 +85,7 @@ Every operation starts as soon as its inputs are ready, waiting only when it act
 
 **Every step sees its own moment in time.** You can change a variable or property while earlier operations are still using its previous version - earlier steps keep the old one, the change runs without waiting, and future reads see the new version as soon as it settles.
 
-**Streaming isn’t a special case.** In Cascada, any loop is stream processing - a regular `for` loop processes each item as it arrives, runs independent iterations concurrently, and assembles the results in the intended order.
+**Streaming isn’t a special case.** In Cascada, any regular `for` loop can process a stream - starting each item as it arrives, running independent iterations concurrently, and assembling the results in the intended order.
 
 </div>
 {% codeExample "headphones.cas", "CascadaScript", "Concurrent product comparison example", "headphones-code" %}
