@@ -95,38 +95,6 @@ And here's the quiet magic: even though dishes are prepped in wildly unpredictab
 
 ---
 
-## When Order Matters (!)
-
-In our kitchen, dozens of things happen at once - rice simmering, sauces reducing, plates going out.
-But sometimes, one particular part of a dish must follow a very specific sequence.
-That's what the `!` mark is for.
-
-It tells the Kitchen Manager:
-"For this dish or this component, follow these steps in order - no reordering, no overlap - while everything else runs freely in parallel."
-
-For example:
-
-* `Risotto! Toast the rice in olive oil until translucent.`
-* `Risotto! Add a ladle of stock and stir until absorbed.`
-* `Risotto! Repeat until the rice is just al dente.`
-* (Meanwhile, other cooks are grilling steaks, prepping salads, and making desserts...)
-* `Risotto.sauce! Reduce the white wine base.`
-* `Risotto.sauce! Whisk in butter, then finish with grated parmesan.`
-* `Risotto! Combine the sauce and rice, season, and plate.`
-
-Whenever the Manager sees a `!` on risotto, they assign one cook to perform those risotto steps in the exact written order.
-When they see `risotto.sauce!`, another cook handles those sauce steps sequentially - only the sauce follows that order, not the entire dish.
-
-Think of `Risotto!` and `Risotto.sauce!` as two separate assembly lines - each runs its own steps in order, but the two lines operate independently and in parallel with each other. Everything else in the kitchen continues running independently as well.
-
-The `!` doesn't make the kitchen slower - it simply ensures that for that component, each step happens exactly in sequence, while the rest of the kitchen stays fully concurrent.
-
-The final combining step automatically waits for both the rice sequence and the sauce sequence to complete - that's the Manager's automatic dependency tracking at work.
-
-*(And if the recipe ever went deeper, say `risotto.sauce.topping!`, the same idea would apply - each level keeps its own internal order without blocking anything else.)*
-
----
-
 ## The Domino Effect: Handling Kitchen Disasters
 
 A perfect recipe assumes a perfect kitchen, but in reality, things go wrong. An oven breaks. A key ingredient is missing. An assistant calls in sick.
