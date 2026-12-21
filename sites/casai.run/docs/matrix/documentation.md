@@ -6,7 +6,7 @@ Concurrent AI orchestration for JavaScript and TypeScript. The [component refere
 
 ## Build your first workflow.
 
-Use Node.js 24 or later, AI SDK 7.x (7.0.162+) and Zod 4.x (4.6.5+). Install the latest releases within these supported major versions:
+Use Node.js 24 or later, AI SDK 7.x (7.0.183+) and Zod 4.x (4.6.5+). Install the latest releases within these supported major versions:
 
 ```bash
 npm install casai ai@7 zod@4
@@ -96,6 +96,10 @@ Each component has a **main property**, the input its operation works on, such a
 
 The ordinary call, `component(...)`, takes the main input first, including object or array inputs, followed by the operation's common parameters. A plain LLMAgent takes `(prompt, context?, messageHistory?)`, with context omitted before history when no call data is required; positional prompt overrides are strings, while message arrays always supply history. New message arrays use the named `prompt` field. Prepared/loaded forms take source, context, and secondary parameters in that order, omitting source to use the configured one. Image media follow context, just like reranker documents. Every callable component has `.run({ ... })` for the same named inputs and additional execution settings. Native SDK abort/timeout controls and explicit cooperative signals on coded-component `.run()` remain available. See [cancellation and timeouts](#guide-errors).
 
+Standalone inline Template and Script components require a source at construction. Their ordinary calls accept a one-off source and a context object, as in `render(template, context)` or `job(script, context)`. Pass only the object to use the configured source. Omit context when the required data is already available. The named call `job.run({ context, abortSignal })` uses the configured script. Add `script` to that object to supply a replacement for one call. With `.loadsScript` or `.loadsTemplate`, you can pass a filename positionally, even when you configured a default filename.
+
+**Pass only trusted source in the first string slot of a Cascada Template or Script call.** This includes switching a plain LLMAgent to `.withTemplate` or `.withScript`. On the plain agent, `summarize(userText)` sends a literal prompt. On the prepared agent, that string runs as one-off source with access to private context bindings. If the configured source reads a `text` field, pass user or model text as `summarize({ text: userText })` in JavaScript or `summarize(text=userText)` in Cascada.
+
 See each component's [call signature and supported inputs](https://casai.run/documentation/reference/#component-factories) in the reference.
 
 A Function's callback can't be replaced per call, so a Function is called with its context alone. VoiceAgentBackend's main property is its session `instructions`; an LLMAgent's `instructions` setting is separate and never rendered.
@@ -137,7 +141,7 @@ Ordinary calls and `.run()` return promises. After `await`, Template, Script and
 
 | Component | Output configuration | What `await component(...)` returns |
 | :--- | :--- | :--- |
-| Template | Implicit text; no output schema | A rendered string, or a text stream with `.asStream` |
+| Template | Implicit text | A rendered string. `Template.asStream` is planned for Phase 9. |
 | Script / Function | Optional `schema` | The schema's parsed output; without a schema, the program/callback's returned value |
 | LLMAgent | SDK `output`, defaulting to text | The full SDK result, with `.output`, history and native SDK fields; see [LLMAgent results](#guide-llmagent-results) |
 | Other model components | The operation's native output contract | Its native result, such as embeddings, images or transcription data; see the [component overview](https://casai.run/documentation/reference/#component-factories) |
@@ -158,7 +162,7 @@ Anything required that the shorthand cannot supply must be satisfied by resolved
 
 Transcriber accepts `(audio, inputAudioFormat)` for raw audio in either delivery mode; without `inputAudioFormat`, an ordinary call uses encoded-file transcription. Both Translator modes accept `(audio, inputAudioFormat, targetLanguage)`. Configured values permit the existing unambiguous omissions; if only a raw format is missing, `(undefined, inputAudioFormat)` retains configured audio. In `.loadsAudio`, audio becomes the file/URL resource and `inputAudioFormat` remains the model target. Source demuxer and track selection belong in `mediaSettings`, with no positional slots.
 
-Template accepts `.run({ template, context, toolsContext, abortSignal, timeout })`, Script accepts `.run({ script, context, toolsContext, abortSignal, timeout })`, and Function accepts `.run({ context, toolsContext, abortSignal, timeout })`. Omit a source to use its configured value. `toolsContext` supplies invocation-specific data to registered tools; it merges by tool name, replacing each supplied entry as a whole. Function's `execute` callback and schemas remain fixed. Signals are forwarded to cooperative operations. A timeout can stop waiting without forcibly interrupting arbitrary JavaScript or rendering; see [cancellation and timeouts](#guide-errors).
+Template accepts `.run({ template, context, toolsContext, abortSignal })`, Script accepts `.run({ script, context, toolsContext, abortSignal })`, and Function accepts `.run({ context, toolsContext, abortSignal })`. Omit the source to use its configured value. `toolsContext` merges by tool name and replaces each supplied entry as a whole. Function uses its configured `execute` callback and schemas. Pass `abortSignal` for cooperative cancellation. Support for `timeout` on these three components is planned for Phase 10. [Cancellation and timeouts](#guide-errors)
 
 <!-- typecheck: run-overrides -->
 ```typescript
@@ -315,7 +319,7 @@ Use schema descriptions and the output specification's supported `name` and `des
 
 After `const result = await agent(prompt)`, pass `result.output` to the next workflow step. With `.asStream`, you can display `result.textStream` as text arrives and then await `result.output` for the final parsed value from the same run. Each form’s **Return** tab lists its fields and types. [Generation return](https://casai.run/documentation/reference/llmagent/?view=return#return) · [Streaming return](https://casai.run/documentation/reference/llmagent_asstream/?view=return#return)
 
-When the next step depends on a tool having finished, also inspect the finish reasons and outstanding tool or approval events. A provider can return schema-valid text while work is pending. For example, Anthropic’s raw `pause_turn` can appear as a normalized `stop`, and an OpenAI Chat refusal can appear as empty `stop` text. Save `messageHistory` if the workflow needs to continue. Once the required input is available, call `agent.resume(history, options)` with the original application context, relevant per-call settings and any provider state the next request requires, such as an Anthropic container ID. [Approvals and continuation](#guide-tool-approvals-and-continuation)
+When the next step depends on a tool having finished, inspect the finish reasons and outstanding tool or approval events. A provider can return schema-valid text while work is pending. For example, Anthropic’s raw `pause_turn` can appear as a normalized `stop`. With the tested OpenAI Chat adapter, a refusal preserves its text and yields `content-filter` even when the raw finish reason was `stop`. An intentionally empty reply still yields `stop`. Save `messageHistory` if the workflow needs to continue. Once the required input is available, call `agent.resume(history, options)` with the original application context, relevant per-call settings and any provider state the next request requires, such as an Anthropic container ID. [Approvals and continuation](#guide-tool-approvals-and-continuation)
 
 When an outer agent invokes an `LLMAgent.asTool`, it receives the inner agent’s completed application value. A pause or an unfinished tool call reaches the outer agent as a tool error. Use a directly called agent when your workflow needs to retain and resume the inner conversation. [Tool return and completion rules](https://casai.run/documentation/reference/llmagent_astool/?view=return#return)
 
@@ -602,6 +606,8 @@ Use a Script loop when a workflow should revise a result based on structured fee
 
 Keep authored code separate from the data it processes. Choose a template, script or function to prepare the component's main input, and declare public data with `inputSchema`. The [source modes](https://casai.run/documentation/reference/llmagent/?view=sources) and [inputSchema reference](https://casai.run/documentation/reference/llmagent/?view=config#property-inputSchema) describe the exact contracts.
 
+Keep embedding values, reranking documents, image lists and Decision state stable until the call settles. Preparation can read these arrays after the call starts. Casai accepts frozen lists and copies the outer list where the SDK requires a mutable array. Nested document and media objects can still be shared.
+
 <a id="guide-shared-configuration" name="guide-shared-configuration"></a>
 
 ### Shared Configuration
@@ -620,7 +626,7 @@ Pass a flat settings object to a factory. The resulting component exposes its re
 
 Context is available on every LLMAgent form, including literal text with no hooks. It need only be supplied when required input remains after defaults. Template and Script use it as their execution context; Function receives it as its callback argument; LLMAgent shares it between prompt preparation and [request/step hooks](#guide-application-context-and-hooks). Schemas and context settings can be inherited through the same configuration rules.
 
-There is one application context and one input schema. Native SDK Agent entry points spell the same call input `options`; Casai configuration and `.run()` use `context`. Tools additionally require a declared public input schema and may use `toolContextSchema` for the separate [trusted tool-context boundary](#guide-tool-execution-context).
+Native SDK Agent entry points spell the application input `options`. Casai configuration and `.run()` use `context`. A tool exposes the fields declared by its effective input schema and can use `toolContextSchema` for [trusted tool context](#guide-tool-execution-context).
 
 <a id="guide-context" name="guide-context"></a>
 
@@ -657,11 +663,11 @@ Modifiers are properties of the factory, applied before creating the component: 
 - [`.loadsText`](#guide-text-and-template-modifiers): Load literal text from a named resource through the configured loader.
 - [`.loadsTemplate`](#guide-text-and-template-modifiers): Load a named Cascada template through the configured loader, then render it with context.
 - [`.loadsScript`](#guide-script-and-function-modifiers): Load a named Cascada script through the configured loader, then execute it to prepare input.
-- [`.loadsAudio`](#guide-recorded-audio-and-optional-codecs): Prepare the selected audio from a path/URL, encoded bytes or a byte stream through the required native backend.
-- [`.asStream`](#guide-streaming): Make an LLMAgent, Template, Transcriber, SpeechGenerator or Translator stream: its calls return a live stream result.
+- [`.loadsAudio`](#guide-recorded-audio-and-optional-codecs): Prepare audio using the runtime's audio backend. Node.js can open media paths and URLs. Browsers can open supported recordings and HTTP(S) URLs, or prepare an `AudioBuffer` or described PCM.
+- [`.asStream`](#guide-streaming) returns a live result on LLMAgent, Transcriber, SpeechGenerator and Translator. Template streaming is planned for Phase 9.
 - [`.asTool`](#guide-tools): Expose the component as a tool a language model can invoke, while keeping it directly callable.
 
-A modifier changes the type of the [main property](#guide-creating-and-calling-components), not its name, so an LLMAgent's input is always `prompt`. With `.loadsText`, `.loadsTemplate` or `.loadsScript`, that value is a resource name resolved by the configured [loader](#guide-loader). With `.loadsAudio`, it is a media path/URL or supplied encoded bytes/byte stream handled by the native preparation backend.
+A modifier changes the type of the [main property](#guide-creating-and-calling-components), not its name, so an LLMAgent's input is always `prompt`. With `.loadsText`, `.loadsTemplate` or `.loadsScript`, that value is a resource name resolved by the configured [loader](#guide-loader). With `.loadsAudio`, `audio` supplies the recording or media reference directly to the runtime's audio backend.
 
 <a id="guide-text-and-template-modifiers" name="guide-text-and-template-modifiers"></a>
 
@@ -747,7 +753,7 @@ The same `context._toolOptions` property is available to specialized function pr
 Use modifiers in this order:
 
 1. At most one input modifier (`.with...` or `.loads...`).
-2. Optional `.asStream` on LLMAgent, Template, Transcriber, SpeechGenerator or Translator, or `.asTool` where a completed tool result is available. Never combine the two.
+2. Optionally select one delivery modifier. Use `.asStream` on LLMAgent, Transcriber, SpeechGenerator or Translator, or `.asTool` where a completed tool result is available.
 
 For example, `create.LLMAgent.withTemplate.asStream(...)` streams an ordinary agent; `create.LLMAgent.withTemplate.asTool(...)` exposes a generation-only tool. `.asStream` and `.asTool` cannot be combined on any component, including through inheritance or Config.
 
@@ -901,7 +907,7 @@ A `Config` can be partial. Children supply fixed configuration requirements; the
 | :--- | :--- |
 | `context`, `filters`, `tools`, `toolsContext` | Merge by key; a child entry replaces the same parent entry |
 | `loader` | Try child loaders first; `raceParent(...)` tries both together and `overrideParent(...)` uses only the child. See [combining loaders](#guide-combining-loaders). |
-| Streaming mode on LLMAgent, Template and audio components | Inherit from the parent; `.asStream` enables it and no modifier disables it |
+| Streaming mode on LLMAgent and audio components | Use `.asStream` to enable it. Every child of a streaming parent keeps streaming mode. |
 | Other properties, including `model`, `prompt`, schemas, `output`, `renderOptions`, and `providerOptions` | Replace the whole value |
 
 Key merging is shallow. A child `context: { settings: { language: 'French' } }` replaces the entire inherited `settings` value. A `toolsContext` entry similarly replaces that tool's whole context value.
@@ -937,7 +943,7 @@ console.log(shortSummarizer.config.context);         // { language: 'English' }
 - **Effects:** Schema callbacks stay pure. Component bodies may operate on authorized application state or perform external effects; sequence effectful Cascada calls with `!`. Independent invocations need application-level coordination for shared state.
 - **Modifier inheritance:** Every component inherits its parent's modifiers, including through `Config`: source mode, `.asStream` and `.asTool` where supported. `Config` also exposes `.withText`, `.withTemplate`, `.withScript`, `.withFunction` and the three `.loads…` selectors, plus `.loadsAudio` for audio owners, followed by compatible streaming/tool modifiers. For example, `Config.withTemplate.asTool(...)` prepares a reusable tool fragment. An explicit source modifier replaces the inherited source mode; plain `Config(...)` preserves it without choosing a default. Select every mode through modifiers: `promptType`, `streaming` and `asTool` are not configuration properties, even when assigned undefined. Internal metadata retains the selection through inheritance and configuration spreads. Same-named fields inside application schemas/context remain data. Streaming and tool mode stay enabled; no reverse modifiers are provided. Unsupported inherited settings are rejected, not silently discarded. A fragment cannot enable both streaming and tool mode.
 - **Configuration unions:** A call must work in every possible source mode. An Embedder with configured text/function alternatives supports `embedder()` and `.run({ headers })`; text/template alternatives also accept shared string replacements. You do not need to narrow the configuration before constructing the component.
-- **Streaming:** LLMAgent, Template, Transcriber, SpeechGenerator and Translator inherit streaming mode, and `.asStream` enables it. Script/Function declare stream output through `schema`; independently invoked components keep their own modes. See [streaming](#guide-streaming).
+- **Streaming.** LLMAgent, Transcriber, SpeechGenerator and Translator inherit streaming mode, and `.asStream` enables it. Script and Function declare stream output through `schema`. Independently invoked components keep their own modes. [Streaming](#guide-streaming)
 - **Tool adaptation:** `.asTool` exposes completed application output to a model, collecting declared finite streams where necessary. Direct calls retain their normal result and mode. See [using components as tools](#guide-tools).
 
 Template, Script and Function keep these native value contracts. LLMAgent's non-tool forms additionally implement the [SDK Agent and chat UI protocol](#guide-interfaces).
@@ -1012,10 +1018,9 @@ In a specialized tool's plain literal form, including explicit `.withText`, its 
 | :--- | :--- | :--- | :--- |
 | LLMAgent | Declared application input | Completed text/JSON | Completed text or parsed structured application value |
 | Decision | `{ state }` | Decision answers | Decision answers |
-| Embedder | `{ input }`, a string or string array | Vectors | Vectors |
 | Reranker | `{ query }`; candidates come from `documents` or a preparer | Native `{ originalIndex, document, score }` ranking entries | The same entries |
 | ImageGenerator | `{ prompt }` | The generated images, as image content | Images as `{ mediaType, base64 }` |
-| VideoGenerator | `{ prompt }` | Video file content where the calling model supports it | Files as `{ mediaType, base64 }` |
+| VideoGenerator (planned for Phase 8) | `{ prompt }` | Video file content where the calling model supports it | Files as `{ mediaType, base64 }` |
 | Transcriber | Plain tools: `{ audio }` containing a URL parsed to native `URL`; `.loadsAudio.asTool`: declared context with configured audio | Transcript text | Transcript text, segments, language, and duration |
 | SpeechGenerator | `{ text }` | Native audio file content using SDK media information, subject to receiving adapter/model support; optional formatting | Serialized audio; the collected-stream path also retains its emitted format/rate |
 | Translator | Configured recording with an empty schema, or an explicit preparer/resource input | Translated text by default; optional `toModelOutput` packages known-format audio | Completed source/translated text, serialized audio and optional duration |
@@ -1120,7 +1125,7 @@ Media content types alone do not establish working delivery to a model. The foll
 | `@ai-sdk/anthropic@4.0.96` | Retains inline images/PDFs; warns and drops inline audio/video file parts | Inline audio/video delivery is unsupported |
 | `@ai-sdk/openai@4.0.108`, Chat | Stringifies tool content, including base64 | Native media delivery is unsupported on this path |
 | `@ai-sdk/openai@4.0.108`, Responses | Maps images to `input_image` and other files to `input_file` | Tested `gpt-6-luna` route rejects `audio/mpeg` tool output with HTTP 400 |
-| `@ai-sdk/google@4.0.111`, Interactions | Retains images; warns and drops audio/video tool files despite [API support](https://aistudio.google.com/docs/function-calling#multimodal) | These audio/video routes require an adapter correction |
+| `@ai-sdk/google@4.0.128`, Interactions | Sends inline audio with its MIME and bytes as a top-level `function_result` | Request verified locally. Hosted recognition on this route and video reception still need separate checks. |
 | `@ai-sdk/google@4.0.111`, generateContent | Retains inline audio/video in function responses on native model paths supporting response parts | Both `gemini-3.1-flash-lite` and `gemini-3.8-flash` identified the spoken color and number in two different MP3 (`audio/mpeg`) tool results without receiving transcripts |
 
 The table records inspected behavior; it is not a promise to certify every adapter version or repair unsupported routes. Choose an adapter/model route verified for the actual media format. A custom formatter can deliberately return text or an application reference instead. Schema metadata does not grant media transport, and no generic Casai preflight can promise an error for an adapter that silently discards content.
@@ -1129,7 +1134,7 @@ The table records inspected behavior; it is not a promise to certify every adapt
 
 ##### Tool operation arguments
 
-Model arguments supply operation input or preparation data, rather than an SDK settings envelope. A plain specialized tool's schema declares only its documented operation input fields, such as `prompt`, `audio`, `query`, or Embedder's `input`. The parsed field must supply the native input, or the component must configure a fallback source. For example, optional `{ input }` needs a configured Embedder `input` or a schema default; an ImageGenerator can use configured images without a prompt. A transform that removes the field needs a fallback too. Field-value transforms remain available, such as trimming `prompt` or converting a plain Transcriber tool's URL string into a native `URL`. That route retains the SDK `download` hook and its protections; `.loadsAudio` uses separate native media loading. Custom argument names use an explicit preparer:
+Model arguments supply operation input or preparation data, rather than an SDK settings envelope. A plain specialized tool's schema declares only its documented operation input fields, such as `prompt`, `audio`, `query`, or Embedder's `input`. The parsed field must supply the native input, or the component must configure a fallback source. For example, optional `{ input }` needs a configured Embedder `input` or a schema default; an ImageGenerator can use configured images without a prompt. A transform that removes the field needs a fallback too. Field-value transforms remain available, such as trimming `prompt` or converting a plain Transcriber tool's URL string into a native `URL`. Set `download: createDownload({ maxBytes })` to apply the SDK's address checks and local byte limit on that route. `.loadsAudio` uses separate media loading. Custom argument names use an explicit preparer:
 
 <!-- typecheck: image-tool-preparer -->
 ```typescript
@@ -1141,7 +1146,7 @@ const draw = create.ImageGenerator.withFunction.asTool({
 });
 ```
 
-Loaded-text tools retain their configured resource. Declared arguments may be used by native tool callbacks such as `toModelOutput`, even when the loaded text is fixed; use a closed empty schema when no public data is needed. These fields do not become resource-name or model-settings overrides.
+Loaded-text tools retain their configured resource. Native tool callbacks such as `toModelOutput` can use declared arguments even when the loaded text is fixed. Omit the input schema for a tool with zero public arguments. These fields do not become resource-name or model-settings overrides.
 
 Plain schemas cannot declare settings such as `n`, `size`, `topN`, `model` or `providerOptions`; application-call positional parameters do not publish those settings to the model. To expose a model-selectable setting, use an application Function tool that validates the public choice and maps it to the operation's `.run()` call.
 
@@ -1224,6 +1229,8 @@ lookupOrder(orderId=123, quantity=2, accountId=1)
 Both pass the same named data. Use one spelling per call: keywords supply the whole context object, so combining them with a positional context object, as in `lookupOrder({ orderId: 123 }, quantity=2)`, is rejected rather than merged. Fields are matched by name, optional fields can be omitted, and schema/property order has no calling semantics. Casai does not expand input fields into positional arguments such as `lookupOrder(123, 2, 1)`. The input schema decides which fields are rejected, stripped, or retained. An implementation receives the ordinary merge of configured bindings and parsed input, as described [below](#guide-tool-execution-context).
 
 Existing positional main-input, source, context, and history forms remain unchanged. For example, a Template still accepts `(template, context)`, and Cascada keyword arguments can supply its final context object: `greeting('Welcome {{ name }}.', name='Ada')`. Source overrides can also use explicit names: `greeting.run({ template: 'Welcome {{ name }}.', context: { name: 'Ada' } })`.
+
+A tool with no effective `inputSchema` accepts an empty object. Its `.config` retains the authored settings. An omitted child schema inherits the parent's schema. Set `inputSchema: undefined` to clear it, or supply a new schema to declare different public arguments. This works for every tool family, including Template and Script. Configure the input the operation needs, such as a fixed Embedder input or Reranker documents.
 
 Template, Script, and Function also accept configured `tools` and `toolsContext`. Required registered-tool context must be configured, directly or through inheritance, so shorthand calls are usable. `.run()` accepts compatible inputs for one invocation. Each run captures its effective map and creates immutable Casai tool bindings. After context/schema preparation, a fresh shallow context receives wrappers for unshadowed executable tool names. SDK and coded calls in the same binding use the same descriptor: its schema owns default merging/parsing, and its executor owns private bindings and completed output. Casai root streams are collected there; a plain SDK preliminary stream yields only its final value to the coded caller. Different bindings may have different derived descriptors, while component definitions, original schemas, configured context, and shared environments remain unchanged:
 
@@ -1336,6 +1343,8 @@ const agent = new ToolLoopAgent({
 
 `bindToolContext(rawContext)` returns a fresh readonly `{ tool, context }` pair and leaves the component unchanged; another pair can bind a different value concurrently. Register both values together and keep the pair fixed for the whole run, including in `prepareStep`. Here `factor` is private because it is absent from `inputSchema`, so a bare descriptor can also accept it through native context. Binding is required when incoming context supplies public defaults; a bare descriptor cannot use incoming context to revise already validated public arguments. `context` keeps the raw input type. When `toolContextSchema` transforms its input, the SDK's `toolsContext` type expects the parsed type, as it does for native transforming tools, so that registration needs a type assertion. A Casai owner receiving the bound descriptor in `tools` reuses its existing binding and requires the matching pair's `context` as its `toolsContext` entry. Use the component itself, not its bound descriptor, as a configuration parent.
 
+When a tool registry contains the component itself, each Casai invocation binds it afresh. With the native SDK, bind request-specific context once per request and keep the pair together for that run. If bound-context validation fails transiently, call `bindToolContext(rawContext)` again and register the fresh pair. The SDK caches the schema promise on each descriptor, including descriptors retained from `agent.tools`.
+
 **Testing tools:** to test configured defaults, incoming tool context and validation together, call the tool through an owning Casai component or a mock-model `ToolLoopAgent` using the matching pair above. Calling `tool.execute(input, options)` directly follows native SDK executor semantics: it expects already parsed arguments/context and skips argument preparation. Ordinary component calls test ordinary semantics; they do not exercise incoming tool context. No separate public execution helper is needed.
 
 **Execution metadata:** Function, Script, Template, and `.withFunction` all read an always-present reserved `_toolOptions` property from their prepared context. This replaces the separate Casai callback options argument and the old `_toolCallOptions` variable. Native `options.context` is flattened into application context and omitted from `_toolOptions`; the other native execution fields retain their SDK names/types, including optional `experimental_sandbox`. Ordinary calls have `{}` or their explicit `abortSignal`; SDK calls add native `toolCallId` and triggering `messages`; injected calls inherit the caller's native options (including signal and sandbox), replacing the ID and using `messages: []`. Each injected tool selects its own trusted `toolsContext` entry. These messages are not the result's assembled `messageHistory`, and SDK `runtimeContext` is not implicitly forwarded.
@@ -1441,6 +1450,8 @@ Retain or deliberately reconstruct policy-dependent per-call settings too, such 
 
 Omitting `approve`, or explicitly passing `undefined` or `null`, supplies no new decisions and leaves approval handling to the SDK. Unanswered local approvals normally fail natively; a provider approval can be ignored without sending a decision. Cascada `none` and an unset decision variable produce null, so an unset variable does not catch a forgotten provider decision. Null never means denial or approval. IDs are `approvalId` values, not message or tool-call IDs. Repeated selector entries count once; unknown and already-resolved selections reject. These checks interpret the shorthand; they do not validate existing history or guarantee SDK execution. Supplying context or history with results never implicitly approves unrelated work. Per-request reasons can use native SDK messages.
 
+When you supply `approve` or call `denyPendingApprovals(history)`, each new decision requires a matching tool call after the latest user or system message. A request that refers only to a previous turn's call raises `ValidationError` before tool execution. You can resume a history containing recorded decisions by omitting `approve` and letting the SDK process them. [Approval plan](../api-surface-improvements-plan.md#3-keep-approval-decisions-in-their-turn-and-simplify-tool-execution)
+
 When nothing is undecided, `approve: true`, `false` and `[]` add no decisions and still continue the conversation normally, including any already-approved work awaiting execution. They do not skip the next model step or make duplicate submissions idempotent. A nonempty list containing resolved IDs still rejects.
 
 For results produced by a client or background worker, put native encoded `tool-result` parts in the final tool message alongside any matching approval responses. Preserve call IDs, tool names and provider metadata. Calls with recorded results need no new approval decision, and Casai does not reformat those results. Supply any tools still needing execution through configuration, supported call overrides or `prepareCall`.
@@ -1460,6 +1471,8 @@ A tool may execute before the SDK discovers another missing result or protocol e
 JSON storage must preserve the approved parsed input as well as recorded raw input. For example, a parsed `Date` becomes a string through JSON: unsigned revalidation then returns an input-error result without executing, while signed continuation rejects the changed signature. Prefer JSON-compatible parsed arguments such as ISO strings, converting inside `execute`, or a verified application-owned type-preserving format. Rich values have different serialization/signing limits; Casai adds no serializer or schema ban.
 
 Inspect `responseMessages`/`messageHistory` for incoming approval outcomes. These tools run before the first model step, so step-derived `content`, `toolResults` and `steps` omit their successes, denials and input-revalidation errors. Streaming also exposes full-stream events. A successful native `output` does not prove the approved operation executed; the model can answer after a handled tool error.
+
+The SDK UI stream reports an invalid tool argument once as `tool-input-error`. The model-facing step still contains the corresponding tool error. A tool that accepts its arguments and then fails during execution reports `tool-output-error` to the UI.
 
 Streaming can repeat `tool-output-denied` for an already-settled call whose negative response and `execution-denied` result remain in the final tool message, for example an automatic denial alongside another pending approval. This native event does not mean another execution or a new result. UI/full-stream consumers should reconcile it with existing state by tool-call ID; Casai does not suppress it.
 
@@ -1648,16 +1661,16 @@ Concurrency starts independent work sooner. Streaming lets the next consumer use
 
 ### Streaming contracts
 
-A component's result-delivery mode is chosen when it is created and inherited by derived components. To choose complete or streaming delivery independently, derive variants from shared Config. `.asStream` enables streaming on LLMAgent, Template, Transcriber, SpeechGenerator and Translator; the base factory does not disable it. Ordinary audio components may collect native streaming internally according to their input/format contract. Script and Function return what their schema declares. Each invocation executes once, and independent nested components keep their own modes.
+A component's result-delivery mode is chosen when it is created and inherited by derived components. To choose complete or streaming delivery independently, derive variants from shared Config. `.asStream` enables streaming on LLMAgent, Transcriber, SpeechGenerator and Translator. Ordinary audio components may collect native streaming internally according to their input/format contract. Script and Function can return a JavaScript async iterable. Each invocation executes once, and nested components keep their own modes.
 
 | Component | Complete | Streaming |
 | :--- | :--- | :--- |
 | LLMAgent | SDK `generateText` result | With `.asStream`: SDK `streamText` result |
-| Template | Rendered string | With `.asStream`: text chunks as the template renders |
+| Template | Rendered string | Planned in Phase 9. `.asStream` emits text chunks as the template renders. |
 | Transcriber | Completed transcript fields | With `.asStream`: native transcript events and final promises |
 | SpeechGenerator | Completed audio and metadata | With `.asStream`: native audio stream and final metadata |
 | Translator | Completed translated audio/text and metadata | With `.asStream`: native translation events and final promises |
-| Script | Returns a value | Returns an async iterable or a native `stream`/`tstream` channel declared by a [stream schema](#guide-stream-schemas) |
+| Script | Returns a value | Returns a JavaScript async iterable declared by a [stream schema](#guide-stream-schemas). Native `stream`/`tstream` channels are planned in Phase 9. |
 | Function | `execute` returns a value | `execute` returns a stream, declared by a stream schema |
 
 To enable streaming on a supported component in complete mode, derive a streaming component from it: `create.LLMAgent.asStream({}, writer)`.
@@ -1680,6 +1693,8 @@ Collectors and tool adapters propagate stream failure instead of returning succe
 
 Use `toReadableStream(source)` to adapt an async iterable for web/SDK response helpers. Conversion consumes one iterator without starting another component execution. For several readers of a single-use source, wrap the validated stream once with `makeSharedIterable`, then convert or collect that shared view. The helper retains the sequence until the owner calls `.dispose()`; cancelling one reader does not dispose the shared source. Disposal is permanent.
 
+Passing an unlocked Web `ReadableStream` directly to `toReadableStream` hands off cancellation as well. Cancelling before the first read forwards the reason to that source. An unread schema view or cold iterable has no acquired iterator to close. A separately locked reader keeps its source. [Stream ownership](../api-surface-improvements-plan.md#4-fix-media-handoff-and-loaded-transcription-types)
+
 <a id="guide-stream-schemas" name="guide-stream-schemas"></a>
 
 #### Stream Schemas
@@ -1697,6 +1712,8 @@ Elements are parsed lazily during consumption: producer, schema parser, then cal
 
 Text schemas parse string chunks; element schemas parse complete healthy elements and forward their schema-produced values. Failures stop JavaScript iteration after the valid prefix. Whole-result checks finish only at completion; guaranteeing whole-stream validity before exposing anything requires explicit collection.
 
+When a listener leaves during a pending read, cancelling the Web reader or returning the schema iterator forwards cancellation to the active producer. A custom async iterator can interrupt its pending work in `return()`. For an async generator waiting on external I/O, pass the caller's abort signal to that I/O as well. [Executed cancellation cases](https://github.com/geleto/casai/blob/main/tests/Streams.unit.test.ts)
+
 Each component applies its declared schema at its own boundary. When SDK/Cascada performs that same boundary's parsing, reuse its parsed values. A Function forwarding a native stream through a newly declared `streamSchema(...)` still applies its own schema: `z.number().positive()` must reject a forwarded `-1`, and two components each declaring a number-increment transform apply it once each. Forwarding adapters and collectors with no new schema add no validation pass, producer, or replay history.
 
 Stream schemas describe only a whole returned stream; a JavaScript stream nested in a returned object is an opaque value whose elements Casai doesn't validate.
@@ -1711,7 +1728,7 @@ When calling `.run()` or reading `.config` from Cascada, expose the component di
 
 Template and script sources execute application code with access to their configured context. They are not a sandbox: even a template expression can execute arbitrary JavaScript. Use trusted authored sources, including stored/loaded templates, and pass end-user or model text as context data. Error messages can include values used by a failing expression; sanitize errors before exposing them to a model or browser.
 
-`debug: true` logs configuration and invocation data without redaction, including headers and private context. Enable it only where those logs are appropriate.
+`debug: true` reports Casai operations such as configuration merging, component creation and invocation, and rendering. Each entry contains an operation label. SDK telemetry, native-library logs and application callbacks have their own logging settings.
 
 <a id="guide-streaming-with-asstream" name="guide-streaming-with-asstream"></a>
 
@@ -1738,17 +1755,23 @@ Create a streaming LLMAgent when callers need live output or SDK events, such as
 
 #### Consuming a Stream
 
-Use native `output` for completed parsed output. For live text, partial structured data or tool activity, select a native SDK stream:
+Use `output` for the completed value. Choose a stream according to what the consumer needs.
 
 | What you need | Result property | What it delivers |
 | :--- | :--- | :--- |
 | Live model text | `textStream` | Text chunks across model steps, including intermediate commentary. Structured output can appear here as JSON text. |
 | Partial structured output | `partialOutputStream` | Partial parsed snapshots; they can be incomplete and do not establish final schema validity. |
-| Array elements as they become available | `elementStream` | The SDK's element stream, when supported by the output specification. It retains native SDK semantics. |
+| Array elements as they become available | `elementStream` | Elements emitted by the configured Output's element transform, including validated cards from an `Output.array()` answer. |
 | Execution activity for a UI or custom consumer | `stream` | SDK events for text, reasoning, tools, step boundaries, errors, and completion. |
-| The SDK's completed parsed output | `output` | A promise with native SDK semantics, without an additional Casai completion check. |
+| Completed parsed output | `output` | A promise for the final step's value, parsed by the configured Output. |
 
-For example, explicit `Output.text()` lets you display live text and then await the final answer:
+OpenAI and Azure Responses can send a progress message and a JSON answer in the same step. With a JSON-format Output, use `elementStream` for the answer's array elements, `partialOutputStream` for snapshots, and `await result.output` for the final validated value. A block labeled as the answer can stream immediately. If its phase arrives at the end of the block, delivery waits for that label. When a step contains multiple final answers, the first eligible block supplies live updates and the last labeled answer supplies the completed value.
+
+On affected SDK versions, phase selection follows the model used for each step. If a tool step uses Chat and `prepareStep` switches to Responses for the answer, the answer step uses Responses phase labels. This also applies to registered model IDs that resolve to Responses and wrappers that preserve its provider ID. A gateway that exposes only an opaque provider ID such as `company.proxy` uses the SDK's native parsing. [Streaming plan](../api-surface-improvements-plan.md#1-preserve-structured-output-across-model-steps)
+
+For a dashboard that executes generated SQL, an `Output.object` with a `sql` string field gives the application a validated field to read from `await result.output`. Plain `text` and `textStream` include the model's prose. Use `stream` for progress events and `messageHistory` to carry the complete conversation into the next call.
+
+With explicit `Output.text()`, you can display live text and then await the completed string.
 
 <!-- typecheck: explicit-text -->
 ```typescript
@@ -1794,7 +1817,7 @@ Native SDK streams retain their error behavior. `textStream` omits error event p
 
 Output schemas must be pure and deterministic. The SDK may validate elements repeatedly during partial updates and again for final output; Casai adds no redundant parsing or exactly-once guarantee. Keep validators inexpensive and add stateful enrichment, such as random IDs, after validation.
 
-The native SDK result properties retain their types and behavior. In SDK 7, `stream` is the execution-event stream and `fullStream` is its deprecated alias. SDK methods select their own operation: `writer.stream()` returns a streaming result even when its ordinary call is complete.
+In SDK 7, `stream` is the execution-event stream and `fullStream` is its deprecated alias. Calling `writer.stream()` returns a streaming result even when its ordinary call uses generation.
 
 <a id="guide-final-answer-streaming-in-tool-loops" name="guide-final-answer-streaming-in-tool-loops"></a>
 
@@ -1855,6 +1878,8 @@ console.log(await collectTextStream(await countdown({ from: 3 }))); // 3... 2...
 
 TypeScript requires `execute` to produce a stream accepted by its schema: `textStreamSchema()` accepts string chunks and `streamSchema(elementSchema)` accepts that element schema's input type. The caller receives parsed elements of its output type. One lazy wrapper applies the schema in the existing consumption pass with one reader and no duplicate producer. The callback runs once and needs no mode flag. Forwarding an input stream retains its current consumption state rather than making it fresh again.
 
+A schema view acquires its source iterator on its first read. Calling `return()` on an unread view closes just that view, so another view can still read the source. Once reading starts, returning the view forwards `return()` to the acquired iterator when it supports that method.
+
 To forward a streaming LLMAgent's live text, return `result.textStream` with `schema: textStreamSchema()`. This stream includes text from intermediate tool steps. For completed text, await `result.output` and use `schema: z.string()` instead; `output` is a promise in streaming mode whether its specification is omitted or explicit. Neither reading text nor validating a string establishes workflow completion; inspect native events and finish reasons when that matters.
 
 The callback receives one flat context containing schema-produced application values, private configured dependencies, and separately parsed [tool-context fields](#guide-tool-execution-context). The `_toolOptions` property holds execution metadata, including cancellation. `.asTool` collects a finite returned stream into a completed tool result; it does not send intermediate stream values as SDK preliminary UI results. Use an explicit native SDK tool when that progress protocol is needed.
@@ -1863,9 +1888,7 @@ The callback receives one flat context containing schema-produced application va
 
 ### Streaming a Template
 
-Create a Template with `.asStream` to receive its text as it renders. Children that should stream into it are also created with `.asStream`; the same Template source collects or forwards their text:
-
-> **Work in progress:** this example requires the planned Cascada native streaming integration.
+> **Planned for Phase 9.** This example requires Cascada native streaming. With that integration, `Template.asStream` will return text as it renders, including text from streaming children.
 
 <!-- typecheck-skip: native-streaming -->
 ```typescript
@@ -1931,7 +1954,7 @@ Streams deliver text chunks and complete elements in logical order, even when pr
 
 Use the component reference for each provider operation's settings and result fields. These examples explain how to pass media between operations, consume it, and keep ownership of streams and voice sessions clear.
 
-Pass a WAV file or a Web Audio `AudioBuffer` directly to `Transcriber` or `Translator`. Casai reads its format and prepares the samples in the browser or Node.js. For other codecs, ordinary `Transcriber` can send a recording the provider accepts. To decode compressed audio locally or extract a track from video, use `.loadsAudio` in Node.js with `node-av` installed. [Audio formats and examples](#guide-recorded-audio-and-optional-codecs)
+Pass a WAV file or a Web Audio `AudioBuffer` directly to `Transcriber` or `Translator`. Casai reads its format and prepares the samples in the browser or Node.js. For other codecs, ordinary `Transcriber` can send a recording the provider accepts. For supported compressed recordings, use `.loadsAudio` in the browser or on Node.js. To choose an audio track by index, use Node.js with `node-av` installed. [Audio formats and examples](#guide-recorded-audio-and-optional-codecs)
 
 <a id="guide-images-and-files-in-llmagent-messages" name="guide-images-and-files-in-llmagent-messages"></a>
 
@@ -1957,13 +1980,70 @@ console.log(description.output);
 
 Replace the example URL with your own image. File parts and other supported message content also remain structured through Casai preparation. Script/function prompts can return these message arrays directly.
 
+An attachment URL follows the SDK's download policy. If a model calls a tool and takes a second step, a URL such as `https://example.com/reports/latest.pdf` can supply a different revision of the report. Use immutable inline data such as a base64 string, an application-owned byte snapshot kept unchanged, or a URL pinned to an immutable revision when every step and a later `resume()` must see the same file. Native inline byte arrays retain their backing data; leave them unchanged for as long as the conversation history can be reused. For duplicate application-owned downloads within one invocation, pass an `experimental_download` hook on that call. Create its Map for that invocation, key it by the authorized URL and store the download promise before awaiting it. Forward the request's `abortSignal`, remove a failed entry so a retry can fetch again, and preserve the SDK's request order when returning results. Return `null` for a URL that the provider should fetch directly. A fresh invocation can then fetch a newer revision.
+
+For continuation after generated media, retain the native response messages or Casai's `messageHistory`. Extracting a file preserves its media content but can omit conversation metadata such as a Gemini thought signature. If you manually rebuild an assistant file part from a generated content part, carry `providerOptions: part.providerMetadata` alongside the bytes and MIME from `part.file`. That metadata can belong to the enclosing content part rather than the extracted file. Keep it on the corresponding part and preserve any message-level provider options.
+
+For a large PDF that the same provider will read again, stream it once to the provider's file store and put its reference in the conversation. The OpenAI Files adapter begins uploading while the producer is open. The file ID becomes available when the upload finishes. Later calls that reuse the conversation need access to the same provider file for as long as the application retains the history.
+
+<!-- typecheck: streamed-pdf-reference -->
+```typescript
+import { openai } from '@ai-sdk/openai';
+import { uploadFile } from 'ai';
+
+const { providerReference } = await uploadFile({
+  api: openai, data: { type: 'stream', stream: pdfStream },
+  filename: 'evidence.pdf', mediaType: 'application/pdf',
+  providerOptions: { openai: { purpose: 'user_data' } },
+});
+const review = create.LLMAgent({ model: openai.responses('gpt-4.1') });
+const answer = await review([{ role: 'user', content: [
+  { type: 'file', mediaType: 'application/pdf', data: { type: 'reference', reference: providerReference } },
+  { type: 'text', text: 'Summarize the evidence.' },
+] }]);
+```
+
+LLMAgent and Decision accept a File, Blob, SDK generated file or serialized file payload in a tagged inline file part, for example `{ type: 'file', data: { type: 'data', data: file } }`. Use it in user or assistant content, a tool result's `output: { type: 'content', value: [...] }`, or a Decision list of parts. Casai materializes each selected file before request hooks. LLMAgent retains that native part for later steps and resume.
+
+Supply a nonempty MIME on the part or the file. A defined MIME or filename on the part takes precedence, including an explicitly empty filename. An empty explicit MIME fails validation before Casai reads the bytes. An undefined field falls back to the file metadata. A File with an empty name supplies no default filename.
+
+Casai accepts outer `readonly ModelMessage[]` lists in configuration, preparers and calls. Existing native message parts retain their identities.
+
+Casai reads a generated attachment's public `.base64` getter once. A byte-backed file pays for one synchronous encode, and an already encoded file can return its cached string. Later mutations of the file's byte view leave the retained string intact. Existing native byte parts borrow their buffers. Keep those bytes unchanged while using the history.
+
+When passing a plain JavaScript file object with lazy getters through a Cascada 0.7.0 script, supply `{ mediaType: file.mediaType, base64: file.base64 }` from the host first. A function preparer can pass the original file directly. A script return can otherwise read an unused getter before the message reaches Casai. [Script return reproduction](../phase6-implementation.md#cascada-script-returns-and-accessor-backed-files)
+
+Files retain their authored order and each message and part keeps its own `providerOptions`. Continue with native response messages or Casai's `messageHistory`. When reconstructing an assistant file manually, carry `providerOptions: part.providerMetadata` from the original content part alongside `part.file`.
+
+Aborting a pending File or Blob read rejects the call promptly with the abort reason. A read already in progress can finish later. Only an active invocation can proceed to hooks, model execution and history publication.
+
 The model and provider determine supported media and formats. Generated files and content parts remain available on LLMAgent results. `output` controls parsed text or structured values; use ImageGenerator, Transcriber, or SpeechGenerator for their dedicated operations.
 
 <a id="guide-imagegenerator" name="guide-imagegenerator"></a>
 
 ### ImageGenerator
 
-`ImageGenerator` generates images from a prompt and supports editing when the model provides it.
+With a configured prompt and images, `edit(mask)` accepts a generated file or a serialized `{ mediaType, base64 }` mask. With a configured function or script, use `edit(context, mask)`. The named form `edit.run({ mask })` works for both. A structured image prompt supplies its own `images` array.
+
+For a UI that shows an image as it is generated, use a language model with a native image-generation tool. With OpenAI Responses, a preliminary tool result contains the current preview. Replace it on the next update. The completed `toolResults` contains the final image for storage. The SDK stream and provider upload examples here are type-checked. Their request and result behavior is also exercised with local provider responses. [Media handoff tests](../../tests/MediaHandoff.unit.test.mjs)
+
+<!-- typecheck: native-image-previews -->
+```typescript
+import { openai } from '@ai-sdk/openai';
+
+const draw = create.LLMAgent.asStream({
+  model: openai.responses('gpt-4.1'),
+  tools: { draw: openai.tools.imageGeneration({ partialImages: 1 }) },
+});
+const drawing = await draw('Draw a floor plan.');
+for await (const part of drawing.fullStream) {
+  if (part.type === 'tool-result' && part.toolName === 'draw' && !part.dynamic) {
+    console.log(part.preliminary ? 'Preview' : 'Final image', part.output.result);
+  }
+}
+```
+
+`ImageGenerator` generates images from a prompt and supports editing when the model provides it. A function preparer can return `null` or `undefined` for an image-only edit when the component has configured images. With a prompt string, the same component sends both the text and the images.
 
 <!-- typecheck: image-generator -->
 ```typescript
@@ -2023,11 +2103,9 @@ An image exposes `.uint8Array`, `.base64`, and `.mediaType`. For editing, supply
 
 <!-- typecheck: image-edit -->
 ```typescript
-import { readFile } from 'node:fs/promises';
-
 const edited = await illustrator.run({
   prompt: {
-    images: [await readFile('./workshop.png')],
+    images: [pictures.image],
     text: 'Change the wall color to light blue.',
   },
 });
@@ -2035,6 +2113,10 @@ console.log(edited.images[0]?.mediaType);
 ```
 
 This requires an editing-capable model. Serve image bytes with their reported media type, or construct a data URL from `.mediaType` and `.base64`.
+
+Pass generated images, File/Blob, serialized `{ mediaType, base64 }` payloads or HTTP(S) URL objects in the image list or mask slot. A readonly image list works in configuration, calls and preparers. Pass a selected mask after the image list or as `mask` in a named call. For local or inline content, supply a File, Blob, bytes or data-URL string.
+
+With an empty or generic MIME, ImageGenerator leaves image detection to the SDK. For a serialized image, a concrete image MIME travels with the base64 data. For a generated image, Casai reads `.uint8Array` once and forwards bytes when native labeling is accurate. A typed data URL preserves a label such as SVG or APNG when byte detection would lose it.
 
 Use the same native shape for an editing template:
 
@@ -2056,7 +2138,7 @@ const blueWorkshop = await repaint({ color: 'light blue' });
 
 ### Transcriber
 
-`Transcriber` returns a completed transcript. Without `inputAudioFormat`, it uses the provider's encoded-file operation; OpenAI handles that through its file-transcription endpoint. With `inputAudioFormat`, it accepts raw audio, uses native streaming and waits for the authoritative final transcript. `Transcriber.asStream` exposes the live result instead. An unsupported selected operation reports the native error without trying another operation.
+`Transcriber` returns a completed transcript. Omit `inputAudioFormat` to use the provider's file-transcription endpoint for a finished recording. Supply `inputAudioFormat` to use a live operation and collect its final transcript. When that adapter accepts your recording's format, a File, Blob, byte array or ordered byte stream goes through with its original encoding. `Transcriber.asStream` exposes incremental events. An unsupported operation reports the native error.
 
 <!-- typecheck: transcriber -->
 ```typescript
@@ -2070,9 +2152,11 @@ console.log(transcript.text);
 console.log(transcript.segments);
 ```
 
-Use this ordinary call when the provider already accepts the recording. In Node.js, `readFile` supplies the bytes. In a browser, pass the selected `File` directly. Both use the AI SDK file operation without `node-av`. To have FFmpeg open a recording, select a track or convert its format, use `.loadsAudio` on the server. [Audio with and without node-av](#guide-recorded-audio-and-optional-codecs)
+Use this ordinary call for an entire finished recording in a format the provider accepts. OpenAI file transcription, for example, accepts the original AAC in an iPhone MP4/M4A. Uploading the original also sends every stored track, take and tag. Select `.loadsAudio` when a particular track, playback edit, metadata removal or format conversion matters. In Node.js, `readFile` supplies the bytes. In a browser, pass the selected `File` directly. Both use the AI SDK file operation without `node-av`. For local conversion, browser `.loadsAudio` uses the default audio track of a supported recording. Node.js `.loadsAudio` uses FFmpeg and can select a track by index. [Audio with and without node-av](#guide-recorded-audio-and-optional-codecs)
 
-`recordedAudio` contains encoded audio bytes (`Uint8Array`, Buffer or `ArrayBuffer`) or base64 data. A native `URL` instead uses the SDK downloader, including its address checks and byte limit. The installed SDK default is 2 GiB; for model-selected URLs, always set an application-appropriate limit with `download: createDownload({ maxBytes })`. Strings remain encoded data. Outside `.loadsAudio`, a native `URL` cannot be combined with `inputAudioFormat`: URLs use encoded-file execution, while that format selects supplied raw audio. The `download` setting is available only on the encoded-file path. Use `.loadsAudio` for FFmpeg preparation of paths/URLs. The selected provider determines supported formats. The [result](https://ai-sdk.dev/docs/reference/ai-sdk-core/transcribe#returns) retains text, segments, language information, and other available SDK fields.
+For a meeting transcript with speaker labels, choose a transcription model that supports diarization. With the OpenAI diarization model, request `providerOptions: { openai: { responseFormat: 'diarized_json' } }` and read the `speaker` field on entries in `transcript.providerMetadata.openai.segments`. The ElevenLabs file adapter exposes `speaker_id` on entries in `transcript.providerMetadata.elevenlabs.words` when supplied. The common `transcript.segments` carry text and timing. Word-confidence scores depend on the provider and response format. If a model needs speaker labels from a tool, a Function tool can call ordinary Transcriber and return the speaker and text for each segment.
+
+`recordedAudio` contains encoded audio bytes (`Uint8Array`, Buffer or `ArrayBuffer`) or base64 data. With a native HTTP(S) `URL`, the SDK offers the address to an adapter that supports URL transcription. On an ordinary application call, that provider receives the address, including its signed query. Transcription tool execution uses a local SDK download for URL inputs by default. Other adapters and declined URLs use the SDK downloader. To apply local address checks and a byte limit, set `download: createDownload({ maxBytes })`. This selects local downloading even for a URL-capable adapter. If the response has a generic content type, the SDK inspects the bytes. Strings remain encoded data. Outside `.loadsAudio`, a native `URL` cannot be combined with `inputAudioFormat`: URLs use encoded-file execution, while that format selects supplied raw audio. The `download` setting is available only on the encoded-file path. Use `.loadsAudio` for FFmpeg preparation of paths/URLs. The selected provider determines supported formats. The [result](https://ai-sdk.dev/docs/reference/ai-sdk-core/transcribe#returns) retains text, segments, language information, and other available SDK fields.
 
 Use `.withScript`, `.withFunction`, or `.loadsScript` to obtain audio before transcription, and `.asTool` to expose the completed operation. Text/template modifiers do not apply to audio payloads. See [SDK transcription](https://ai-sdk.dev/docs/ai-sdk-core/transcription).
 
@@ -2091,29 +2175,72 @@ const transcribeRecording = create.Transcriber.loadsAudio.asTool({
 
 Install the desired node-av build; no loader setting is required. This example uses a streaming-capable model accepting 24 kHz mono PCM16 and returns a completed transcript. The model invokes the tool with no resource argument. Trusted application calls can override the recording with a path, URL, encoded bytes or a byte stream: `transcribeRecording(uploadedStream)` and `transcribeRecording.run({ audio: uploadedStream })` both select the supplied stream. Your application authorizes the configured resource, including redirects and playlist children. To let a model select a recording for native preparation, expose a Function/Script workflow that resolves an authorized recording ID and calls an ordinary `.loadsAudio` component through `.run({ audio, mediaSettings })`. Source credentials and native options stay in trusted settings. See [media loading](#guide-recorded-audio-and-optional-codecs).
 
-For a tool that accepts a public recording URL from the model, pass a validated URL to ordinary Transcriber. The SDK checks the target, redirects and resolved addresses. Configure the download size limit on the component.
+For a tool that accepts a public recording URL from the model, transform the string to a URL. Tool execution uses local downloading even on URL-capable models. By default Node checks resolved addresses with a guarded transport. The browser uses SDK URL and redirect checks and its platform transport. To set a smaller limit on Node, add `guarded-fetch` to the application's dependencies and give the custom downloader its own guarded transport. This example caps the file at 20 MiB.
 
 <!-- typecheck: protected-url-transcription -->
 ```typescript
 import { createDownload } from 'ai';
+import { createGuardedFetch } from 'guarded-fetch';
 
+const transport = createGuardedFetch();
 const transcribePublicUrl = create.Transcriber.asTool({
   model: transcriptionModel,
   description: 'Transcribe an audio recording at a public URL.',
   inputSchema: z.object({ audio: z.url().transform(value => new URL(value)) }),
-  download: createDownload({ maxBytes: 20 * 1024 * 1024 }),
+  download: createDownload({ maxBytes: 20 * 1024 * 1024, fetch: transport }),
 });
 ```
 
-The model supplies `{ audio: "https://example.com/recording" }`. The SDK downloads it once, forwards cancellation and uses the response media type when available. When FFmpeg opens a URL through `.loadsAudio`, the application authorizes that resource and its redirects and children separately.
+The model supplies `{ audio: "https://example.com/recording" }`. The tool downloads it locally and forwards cancellation. Close the example's transport with `await transport.close()` at application shutdown. When FFmpeg opens a URL through `.loadsAudio`, the application authorizes that resource and its redirects and children separately.
 
 <a id="guide-streaming-transcription" name="guide-streaming-transcription"></a>
 
 #### Streaming transcription
 
-`Transcriber.asStream` produces transcript events while receiving live audio. It requires a streaming-capable transcription model and audio in the declared format. It uses the AI SDK's experimental `experimental_streamTranscribe` API.
+Choose the call by when audio must reach the provider and when the application needs an answer.
 
-Finite raw bytes are also accepted, but completion follows the provider's streaming session rules. The current OpenAI adapter commits once after input ends and finishes on the first transcription-completed event. This does not establish support for arbitrary long recordings or multiple completed items; use ordinary Transcriber for whole files.
+| What the application needs | How to send the audio |
+| --- | --- |
+| A final transcript after the user presses Stop | Give ordinary `Transcriber` the finished original in a format the file endpoint accepts. A recorder that emits chunks can collect them into a Blob through its stop event. |
+| Captions or a translated reply before the microphone stops | Use a live adapter and `.asStream`. Send an ordered stream of its accepted encoded format, or capture PCM at the layout the adapter requests. If the source supplies only encoded audio and the adapter requires PCM, decode incrementally. |
+| Live input with just one final answer | Give ordinary `Transcriber` the live stream and `inputAudioFormat`. It sends audio during capture and collects the result. Ordinary `Translator` also collects its native live operation. |
+| Progress while transcribing an already finished file | Pass a recognizable `Uint8Array`, `ArrayBuffer`, Blob or File to `Transcriber.asStream`. A file-capable adapter emits transcript events while processing the original recording. This operation requires the qualified SDK candidate on the current baseline. |
+
+Live transcription uses the AI SDK's experimental `experimental_streamTranscribe`. For captions before Stop, choose an adapter that both accepts audio during capture and emits interim transcripts. When the caller requires a bounded upload, preserve the input stream even if the application only reads the final result. A native streaming upload can provide that memory bound independently of when transcription begins.
+
+For an adapter that accepts live WebM/Opus, use one ordered stream with `inputAudioFormat: { type: 'audio/webm' }`. Include the recorder's first chunk and keep the same call through the last chunk. Each `dataavailable` Blob can depend on the original container header. In browsers with the required codecs, `.loadsAudio` can decode growing Chrome WebM/Opus and AAC/MP4, and Firefox Ogg/Opus, to PCM for a PCM-only model. For browser record-and-send, skip empty blobs, preserve `recorder.mimeType`, collect through the `stop` event, and stop the microphone tracks your application acquired. [Tested recordings](../phase6-implementation.md#phase-6-completion)
+
+The recorder example provides both routes. Call `finishedRecording(recorder)` before starting the recorder, then pass its resolved Blob to ordinary `Transcriber` after Stop. For a live adapter, call `liveRecording(recorder)` before starting, pass that stream with the accepted recorder MIME, and start the recorder with a timeslice such as `recorder.start(150)`. Both include the final timeslice. Cancelling the live stream stops the recorder immediately, including during a pending Blob read. Queued data above the application's byte limit ends capture with an error. Both helpers accept an abort signal. In the application's `finally` block, abort any remaining capture and stop the microphone tracks it acquired. [Executable recorder example](../examples/recorder-audio.mjs)
+
+If the live model takes PCM, capture from the microphone directly. The browser example uses a Web Audio worklet to produce mono PCM16 and reports the audio context's actual sample rate. Casai forwards matching samples and resamples when the chosen model requires another rate. The application can request permission on Record and release the microphone on Stop while it waits for the final transcript. The example fails the recording if the consumer falls more than a second behind. Serve both example modules together on HTTPS or localhost. [Microphone example](../examples/microphone-pcm.mjs) · [Audio worklet](../examples/microphone-worklet.mjs)
+
+For a live transcription model configured to send interim results, call this from the application's Record handler. Each recording gets its own Stop signal. Use an ordinary `Transcriber` and omit `onEvent` when the application only needs the final text.
+
+```js
+import { transcribeMicrophone } from './microphone-pcm.mjs';
+import { create } from 'casai';
+
+async function recordCaptions(model, stopButton, showCaption, abortSignal) {
+  const stop = new AbortController();
+  const finish = () => stop.abort();
+  stopButton.addEventListener('click', finish);
+  try {
+    const listen = create.Transcriber.asStream({
+      model, inputAudioFormat: { type: 'audio/pcm', rate: 16000 },
+      providerOptions: { deepgram: { streaming: { interimResults: true } } },
+    });
+    return await transcribeMicrophone(listen, { stopSignal: stop.signal, abortSignal,
+      onEvent(event) { if (event.type === 'transcript-partial') showCaption(event.text); },
+    });
+  } finally { stopButton.removeEventListener('click', finish); }
+}
+```
+
+If the caption callback fails, the example stops capture and cancels the provider with the same error. Pressing Stop still flushes the captured samples and waits for the final transcript. When the application already owns a microphone track, use `captureMicrophonePcm(context, track, signal)` and pass its `audio` and `sourceFormat` to the component. Its `stop()` flushes the last partial block. The application retains ownership of its track and audio context. [Chained voice workflow](#guide-streaming-voice-turns)
+
+Finite raw bytes are also accepted, but completion follows the provider's streaming session rules. OpenAI file transcription returns a completed result with the installed adapter. Its separate realtime adapter commits once after input ends and finishes on the first transcription-completed event. This does not establish support for arbitrary long recordings or multiple completed items; use ordinary Transcriber for whole files.
+
+When a source already exposes bytes incrementally, pass that stream directly with its known format. For raw PCM, check that the sample representation, rate and channels match the model’s input. For a finished recording, retain the original filename and content type alongside its bytes. If the application needs both playback and storage from a URL whose content can change, save the media once and replay that version. Reading the URL twice can return two different recordings.
 
 <!-- typecheck: streaming-transcriber -->
 ```typescript
@@ -2135,7 +2262,11 @@ console.log(await transcriptStream.text);
 
 For live captions, read `fullStream` first so your application sees each event. After the loop, await `text` for the transcript to pass to the next step. A workflow that only needs the final transcript can await `text` directly. To show captions in a Template or Script, select the text from the events you consume. [Streaming transcription return fields and errors](https://casai.run/documentation/reference/transcriber_asstream/?view=return#return)
 
-Use `(audio, inputAudioFormat)` or `.run({ audio, inputAudioFormat })`. Configure `inputAudioFormat` to shorten this to `transcriberStream(audioStream)`; both entry paths require an unconfigured format. Ordinary Transcriber tools using raw audio require a configured format because their model-facing arguments are input/preparation data; `Transcriber.asStream` has no tool form.
+For live input, use `(audio, inputAudioFormat)` or `.run({ audio, inputAudioFormat })`. Configure `inputAudioFormat` once to shorten later calls to `transcriberStream(audioStream)`. For transcript events from a finished file, omit the live format. Ordinary Transcriber tools using raw audio require a configured format because their model-facing arguments are input/preparation data; `Transcriber.asStream` has no tool form.
+
+**Native SDK candidate.** On OpenAI file models such as `gpt-4o-mini-transcribe`, call `Transcriber.asStream({ model })(file)` for transcript deltas from a completed recording. Recognizable encoded bytes, including a Node Buffer or an ArrayBuffer, also select the file operation. Bytes with an unknown format need an explicit recording description. The same delivery works with a configured `Transcriber.loadsAudio.asStream` file target after preparation finishes. Read `fullStream` first and then `text` from that result. On the published SDK, an unnamed byte recording with its exact SDK-detected MIME can be sent directly for a final transcript. For OpenAI or Groq uploads with independent labels, pass `{ type: 'file', data, mediaType: 'audio/mp4', filename: 'interview.m4a' }` as the audio value. A File or Blob can be retried. A byte stream is consumed once and requires a transport that supports streaming request bodies. A one-shot HTTP upload needs browser support for streaming request bodies. Use a completed Blob or File when the browser lacks it.
+
+For live Deepgram captions, pass the ordered byte stream from one recorder to `Transcriber.asStream` with `inputAudioFormat: { type: 'audio/webm;codecs=opus' }`. Ogg/Opus and WAV with 16-bit PCM are also supported. For Nova, set `providerOptions.deepgram.streaming.interimResults` to receive interim text. Flux revises each turn under the same ID. An orderly stop preserves the final pending phrase. The checked-in SDK patch supplies these capabilities while its upstream release is pending. [Candidate and qualification](../phase6-implementation.md#native-file-and-recorder-sdk-candidate)
 
 A request-specific component can configure its one-shot audio and be called without arguments:
 
@@ -2150,9 +2281,9 @@ const transcript = await transcribeThisRequest();
 console.log(await transcript.text);
 ```
 
-The same rule applies to configured Translator audio and native-streaming SpeechGenerator text inputs. Inheritance shares the input object; it does not create a new stream. Once Casai hands a ReadableStream to the SDK, handing that exact object off again throws ValidationError, even through a different component. A failed SDK attempt still claims the input; failures before dispatch do not. Reusable finite audio bytes are wrapped in a fresh stream for each call. Casai does not promise detection of external consumption or generic iterator reuse.
+The same rule applies to configured Translator audio and native-streaming SpeechGenerator text inputs. Inheritance shares the input object; it does not create a new stream. Casai claims a raw ReadableStream on dispatch and a file stream when the SDK takes its reader. A second handoff of that stream throws ValidationError. This includes switching between a transcription file descriptor and live input in either order. A request rejected before it takes the file reader leaves the stream available. After handoff, open a fresh source for another attempt, including after provider failure. Reusable finite audio bytes are wrapped in a fresh stream for each call. Compatible Casai copies in one realm recognize previously handed-off Web streams, Node Readables and iterator objects. An external consumer can exhaust an unlocked Web stream without leaving a detectable claim.
 
-For repeatable operations, a configured function/script preparer can open a fresh stream each time. Normal native LLMAgent results also provide independent textStream projections from the same execution: a preparer can obtain a new view per invocation. Capturing one view in configuration does not make that view reusable. Explicit `makeSharedIterable` sharing retains history; its owner controls disposal. Audio still needs a new `toReadableStream(sharedAudio)` bridge per call, while streaming speech can accept a replayable iterable directly. Casai does not enable replay automatically for live input.
+For repeatable operations, a configured function/script preparer can open a fresh stream each time. Normal native LLMAgent results also provide independent textStream projections from the same execution: a preparer can obtain a new view per invocation. Capturing one view in configuration does not make that view reusable. Explicit `makeSharedIterable` sharing retains history; its owner controls disposal. Both audio and streamed speech accept an iterable that opens an independent iterator on each call. Casai does not enable replay automatically for live input.
 
 On prepared components, one object is application context. To supply an audio format when context is optional, use `transcribe({}, format)`, `transcribe(undefined, undefined, format)`, or `.run({ inputAudioFormat: format })`. The format object cannot occupy the context slot.
 
@@ -2191,6 +2322,8 @@ console.log(spokenRecording.audioFormat);
 ```
 
 A string-text call without the object format selects complete execution and may fail on a streaming-only model. Native streaming speech itself permits an omitted format; the object here makes the ordinary call's operation unambiguous. Non-string text plus a complete-only string format is incompatible; the ordinary component rejects it before sending a request. Use `.asStream` to receive incremental output.
+
+Pass a Web text stream or async text iterator directly to SpeechGenerator, including a configured tool. If the native operation rejects its model before accepting the source, retry the untouched source with a compatible model. An accepted stream or iterator is single-use. An iterable factory can supply independent iterators.
 
 <!-- typecheck: speech -->
 ```typescript
@@ -2243,13 +2376,36 @@ Shorthand is `(textOrTextStream, voice?)`; `.run()` accepts the native fields by
 
 Select either `audioStream` for bytes or `fullStream` for audio format, raw and error parts, before accessing final metadata promises. These are alternative single-consumer views. Chunks need not be standalone audio files. Native error events, callback behavior, cancellation and finish/failure behavior are preserved; `audioStream` skips error parts, while `fullStream` exposes them. The native streaming operation takes an audio-format object; native complete speech generation takes a string format. With `.asStream`, the component returns the live SDK result and cannot be a tool. Ordinary SpeechGenerator collects this native operation when the request uses an object format or non-string text, including through `.asTool`.
 
+<a id="guide-streaming-voice-turns" name="guide-streaming-voice-turns"></a>
+
+#### From microphone captions to a spoken reply
+
+The streaming voice example takes a configured `Transcriber.asStream`, a speaking `LLMAgent.asStream`, a `SpeechGenerator.asStream` and one mono microphone stream. The application supplies caption, playback and stop-playback callbacks. The example awaits each caption in order. A caption writer can use its second argument, the session signal, to cancel pending I/O. Start `runVoiceTurns` once for the recording. The transcription result stays open across replies. Use a dedicated speaking agent when a workflow also has planning or tool-execution steps. [Executed application example](https://github.com/geleto/casai/blob/main/docs/examples/streaming-voice.mjs)
+
+For the Deepgram recorder adapter candidate, enable Nova interim results and append each stable segment to the current utterance. “Turn on” can arrive as a final segment and “the lights” as another. Submit the combined text when `providerMetadata.deepgram.speechFinal` signals the boundary, including when the boundary packet has empty text. With Flux, display draft updates and commit a turn index once on `EndOfTurn`. An eager ending, a resumed turn or the last update at microphone shutdown can still be provisional. For a push-to-talk interface the user's commit can supply the boundary. [Recorder adapter qualification](../phase6-implementation.md#native-file-and-recorder-sdk-candidate)
+
+For each committed utterance, select `fullStream` in the expression that binds the script variable. Cascada 0.7.0 can inspect enumerable getters when assigning an already-created SDK result to a variable. On a single-consumer result, that inspection can claim a stream before the application reads it. The application binds `spokenText` to a reader that forwards the speaker's text deltas and propagates errors. The first audio bytes can reach the player while the language model is still generating.
+
+```cascada
+var parts = answer.run({ prompt: utterance, abortSignal: turnSignal }).fullStream
+return speak.run({ text: spokenText(parts, turnSignal), abortSignal: turnSignal })
+```
+
+For a long plain-text reply with one listener, the example also accepts `answer: singleListenerAnswer(model)`. It uses the AI SDK's `experimental_streamTextLowMemory`. The player owns one projection and the SDK can report completion metadata as the player drains it. Choose the ordinary `LLMAgent.asStream` when you need Casai prompt preparation, replay or final conversation history. Accessing a completion promise such as `finishReason` on the ordinary result starts a consumer that can read ahead of a paused player. [Executed single-listener example](https://github.com/geleto/casai/blob/main/tests/fixtures/streaming-voice-workflow.test.mjs)
+
+Give each reply its own abort signal. On the next Flux turn start or first Nova speech evidence, cancel the old agent and synthesis, discard queued playback and keep listening on the original microphone. The `play(speech, signal)` callback consumes one output view, stops scheduling samples on abort and resolves when playback finishes. Consume `fullStream` when the player needs to surface provider error events after an audible prefix. The session signal stops capture as well as the current reply. [Turn, cancellation and late-error tests](https://github.com/geleto/casai/blob/main/tests/fixtures/streaming-voice-workflow.test.mjs)
+
+**HTTP playback.** For a model configured to emit MP3, register its ongoing speech result under a reply ID in the authenticated conversation. Pass the Fetch `Request` to `takeMp3Reply(replies, replyId, request)` and return its `Response`. HEAD returns the playback headers and leaves the reply available for GET. Point the audio element at that URL. In a multi-worker deployment, route the GET to the worker holding the live reply. The example claims the existing stream once, checks the emitted format and forwards its bytes as `audio/mpeg`. A repeated GET receives 410. Expire unclaimed replies with their owning conversation. For replay, seeking or a disconnected listener, serve a committed asset with a stable ID. A service that retains run events can resume them from its execution ID and last delivered event ID. Continuing live playback would also require the service to retain the audio and its playback position. Starting generation again creates a new reply. A browser can start a longer response before EOF and still buffer a short utterance. Use PCM scheduling when you need tighter control of first playback. [HTTP example](https://github.com/geleto/casai/blob/main/docs/examples/streaming-voice.mjs)
+
+**Saved voice memos.** The same example exposes `voiceMemoTool(speak, save)`. Its application-owned writer receives the MP3 stream, filename, MIME and cancellation signal. It returns an immutable asset ID after the write commits. A failed write aborts the ongoing synthesis. The tool returns that receipt and the caption to the application. Its `toModelOutput` sends the caption to the language model. An authorized playback route can later read the stored bytes by ID. A playback retry can use that ID without generating the memo again. If the tool call itself can be redelivered, apply the durable action pattern in the voice backend section. Use an application-owned file record when a model-facing tool result must also survive a later turn. [Streaming write and result projection](https://github.com/geleto/casai/blob/main/docs/examples/streaming-voice.mjs)
+
 <a id="guide-translator" name="guide-translator"></a>
 
 ### Translator
 
-`Translator` translates raw speech into target-language audio and text through one native [streaming translation operation](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-translate). Ordinary calls collect its completed result; `Translator.asStream` exposes live events. A supporting provider model is required; OpenAI exposes `translation('gpt-realtime-translate')`.
+`Translator` uses one native streaming operation. Supply audio in a format the chosen translation adapter accepts. Matching recording bytes pass through directly. Ordinary calls collect the completed target-language audio and text. `Translator.asStream` exposes live events. OpenAI exposes `translation('gpt-realtime-translate')` for speech translation. [SDK streaming translation](https://ai-sdk.dev/docs/reference/ai-sdk-core/stream-translate)
 
-Pass an uncompressed WAV, a Web Audio `AudioBuffer` or raw samples to `Translator`. Configure the model's target format and language once. For compressed recordings or video, `Translator.loadsAudio` on Node.js detects the source and prepares the audio. [Audio formats and examples](#guide-recorded-audio-and-optional-codecs)
+Pass an uncompressed WAV, a Web Audio `AudioBuffer` or raw samples to `Translator`. Configure the model's target format and language once. Use `Translator.loadsAudio` for supported browser recordings or for FFmpeg preparation on Node.js. [Audio formats and examples](#guide-recorded-audio-and-optional-codecs)
 
 <!-- typecheck: completed-translation -->
 ```typescript
@@ -2287,11 +2443,86 @@ Consume the single `fullStream` before final text/metadata promises when both ar
 
 ### Audio with and without node-av
 
+**Browser recordings.** Use ordinary `Transcriber` when the provider accepts the original file. To convert a recording, pass a `File`, `Blob`, bytes, an ordered byte stream or an absolute HTTP(S) URL to a component created with `.loadsAudio`. For example, `Transcriber.loadsAudio({ model, fileAudioTarget: { format: 'wav', codec: 'pcm_s16le' } })(recordingBlob)` prepares a WAV. With a PCM-only transcription or translation model, set `inputAudioFormat` instead. Casai can begin supplying PCM before an upload ends.
+
+The recording worker supports common Safari and Chrome AAC/MP4, Chrome WebM/Opus and Firefox Ogg/Opus recordings, as well as WAV and FLAC. Decoding compressed audio requires a secure context and a WebCodecs `AudioDecoder` that supports the recording. Allow dedicated workers from `blob:` in your content security policy. Stream uploads also need transferable streams. Where that feature is unavailable, collect the entire take in one Blob, including the first and final recording chunks. For MP3 and Vorbis, use an endpoint that accepts the original bytes or decode the audio before passing it to Casai. The browser worker rejects conversion when it cannot verify the playable ending.
+
+The browser accepts the same file-target fields as Node. It can prepare WAV or copy compatible audio to WebM/Opus or M4A/AAC without a decoder. A sole WebM/Opus target can copy the tested Chrome WebM recording. Copying Firefox's Ogg/Opus to WebM or Safari's AAC to M4A can expose trimmed samples. Casai rejects those incompatible sole targets before file dispatch. WAV conversion also needs a verified playback interval. When an Ogg recording ends partway through its last Opus packet, copying that packet to WebM can restore discarded audio. With a WAV primary and a WebM alternative, Casai uses WAV if it cannot verify the ending before copying.
+
+FFmpeg can write WebM/Opus with `DiscardPadding` even when you export an unedited clip. The padding tells the player to omit samples from a packet. Browser preparation rejects that recording because it cannot guarantee the same playback length. Use WAV, prepare it on Node.js, or forward the original with ordinary `Transcriber` if the provider accepts it and the entire recording may be sent. The browser worker also rejects chained Ogg files, damaged Ogg pages, incomplete MP4 fragments and incomplete WebM blocks. For standalone FLAC, the decoder checks each frame’s header and checksum, even when the total sample count is unknown. A prepared file fails before upload. A raw stream can report the error after delivering an earlier verified portion. [Recorder results](../phase6-implementation.md#claude-code-follow-up-on-browser-recordings) · [Edited WebM and chained Ogg](../phase6-implementation.md#independent-recorder-readiness-review)
+
+If the provider also accepts WAV, you can configure a WAV primary with compressed copy alternatives. Casai uses WAV when inspection rules out all the copies. If copying starts and a later packet reveals a pause or trim that the copy cannot preserve, the call rejects before sending a file. Retrying a one-shot upload requires a fresh source. An optional format supported only on Node can stay in a shared profile. [File-target selection](../streaming-modifiers-plan.md#raw-samples-completed-files-and-timing) · [Recorded example](../phase6-implementation.md#browser-copy-and-source-handoff-review)
+
+For browser M4A copies, `fileAudioTarget.maxDurationSeconds` includes pauses and all the padding a decoder may play. For example, a 48 kHz Chrome recording ended at frame 63,469, but its AAC packets could play through frame 63,488. A sole M4A target accepts a cap of `63488 / 48000` seconds. At `63469 / 48000`, a WAV primary delivers exactly 63,469 frames and a sole M4A target rejects before sending a file. A fragmented one-shot upload can also select WAV when checking the AAC alternative would require replaying the upload. [Playback measurements](../phase6-implementation.md#browser-recorder-copy-limits-and-metadata)
+
+For MP4 or M4A with the index at the end, pass the original `File` or `Blob` to `.loadsAudio`. Calling `file.stream()` gives up random access. A long upload or single HTTP response may have streamed past the audio by the time its index arrives. If you control the export, place the index first or use a fragmented MP4 designed for streaming.
+
+The browser selects the default audio track. Explicit track indexes, playlists and native FFmpeg settings are unsupported in browsers. Combined HTTP ranges require readable, consistent strong ETags and range metadata. For servers that do not provide them, supply bytes or a single response stream. Node.js `.loadsAudio` uses node-av. The browser uses a smaller worker for decoded `AudioBuffer` values and described numeric samples. Ordinary PCM/WAV calls also run in the browser.
+
+For a single-track recording at an extensionless URL, a Node component can force the MOV demuxer. A browser child can inherit the same WAV target and let the browser inspect the source. On a multitrack file, clearing an explicit track also selects the runtime's default microphone, which can differ between Node and the browser.
+
+<!-- typecheck: shared-recording-config -->
+```typescript
+const recordingSettings = create.Config.loadsAudio({
+  fileAudioTarget: { format: 'wav', codec: 'pcm_s16le' },
+  mediaSettings: { format: 'mov' },
+});
+const nodeTranscriber = create.Transcriber({ model: transcriptionModel }, recordingSettings);
+const browserTranscriber = create.Transcriber({
+  model: transcriptionModel,
+  mediaSettings: undefined,
+}, recordingSettings);
+```
+
+Browser PCM conversion uses the shared linear resampler. When reducing 48 kHz to 24 kHz, a 16 kHz tone can appear at 8 kHz. Node's native FFmpeg decode path filters before downsampling.
+
+**Prepared URLs use the whole recording.** For a three-second recording, passing `https://example.com/meeting.wav#t=1,2` to `.loadsAudio` sends all three seconds to the provider. Node and browsers ignore playback selectors in the fragment. The selected track's own playback edits still apply. To send just the interval from 1 s to 2 s, export that clip and pass it as the source.
+
+On Node and in browsers, `.loadsAudio` removes descriptive source metadata from prepared files. For example, a prepared WebM omits the source track's name, language and commentary flags. The rule also covers artwork and Vorbis comments embedded in codec headers. Ordinary file transcription preserves the original bytes and tags. On Node, for an Ogg/Opus recording made by joining successive sections, request raw PCM or choose WAV without an Opus copy alternative. If a packet copy encounters a trim it cannot preserve at the join, preparation rejects before sending the file.
+
+If the sections change the Opus playback gain or the decoder cannot verify the join, export a flattened recording. Joined Ogg/Vorbis recordings need this step because the native decoder carries sound from the previous section into the next one. An Ogg/FLAC copy can preserve the encoded audio across a title change and remove both titles. [Verified examples](../phase6-implementation.md#6b-addendum-implementation)
+
+`.loadsAudio` accepts a Web Audio `AudioBuffer` on Node and in the browser. Its own rate and channels take precedence over a configured headerless layout. Each channel supplies one Float32 plane with the buffer's declared number of samples. On Node, a locally imported Web Audio buffer works in `transcribe(buffer)` and `transcribe.run({ audio: buffer })` without installing a global constructor. For a tool, use `tool.run({ audio: buffer })` to replace its recording. A positional `tool(context)` call keeps its application context.
+
+In the browser you can also supply headerless PCM as a numeric sample array, finite bytes, a Blob or a transferable byte stream with `sourceFormat`. Specify `encoding` for bytes, Blobs and streams. Choose a WAV target matching the source to preserve its channels and stored precision. For mono PCM16, a WAV file and raw delivery at the same rate contain identical samples. The same component can also open a supported recorder Blob. Node uses its optional node-av peer. For the browser WebM/Opus and M4A/AAC copy targets, omit `sampleFormat`. [Tested inputs](../phase6-implementation.md#phase-6-completion)
+
+The browser worker can resample stereo Opus to a stereo PCM16 WAV at the requested rate. It plays successive WAV data chunks in order and requires whole sample frames, including in WAVs with streaming headers. It checks standalone FLAC against its declared sample count when available and rejects a discontinuous or incomplete Ogg stream. An incomplete recording can fail during a raw read or before a completed file reaches the provider. Release any reader you hold on an upload before handing it to the component. For incremental delivery, cancelling `fullStream` or its reader releases the component-owned upload. Pass an `AbortSignal` to stop a call you abandon before selecting a result view.
+
+An Android Chrome `MediaRecorder` stream can deliver PCM to a raw-input model while the recorder is still running. This also works when a server sends that single-track WebM/Opus recording in one HTTP response. If the provider takes a WAV or WebM file, Casai finishes preparing the file before uploading it. [Browser and device results](../phase6-implementation.md#phase-6-completion)
+
+Pass a generated audio file or a speech tool’s serialized file to an ordinary Transcriber or Translator as the first argument or as `audio` in `.run()`. For raw audio, supply a Web stream, async iterable or binary Node Readable and the model’s accepted `inputAudioFormat`. Upload encoded recording chunks with `{ type: 'file', data: recordingChunks, mediaType, filename }`. Incremental transcript events during upload require file-streaming support in both the SDK and the selected adapter. Use `.loadsAudio` for decoding, track selection or conversion. [Audio input forms](README.md#composing-inputs)
+
+A selected file's MIME and observed `audioFormat` must agree, including rates declared in either MIME string. If a file header identifies an ISO Base Media container with an unfamiliar brand, a compatible MP4 label can still pass the original recording through. A conflicting label such as WAV or AAC fails before the provider receives it. A declared PCM rate must also match `sourceFormat.sampleRate`. A 24 kHz PCM payload can pass directly to matching raw input. To change its rate or produce a file container, supply the original rate, channel count and encoding in `sourceFormat`. On `.loadsAudio`, headerless PCM always requires that layout and goes through the backend, including when the input and output rates match.
+
+For a completed local recording on Node, use `openAsBlob` from `node:fs`, for example `await openAsBlob('talk.flac', { type: 'audio/flac' })`, and give the explicit upload descriptor a filename when needed. Under the native recording candidate, a Blob can be read again for a retry; a one-shot stream gets one attempt. Keep the backing file unchanged while the Blob is in use. For Node `.loadsAudio` preparation, a path preserves native seeking. Use a request body or ordered recorder byte stream when input is genuinely incremental.
+
+An audio call claims the source at the first preparation read or native acceptance. Before that boundary, a capability rejection leaves it available for retry, including through lazy PCM conversion. An accepted one-shot source stays claimed even if the provider reads nothing. Successful completed calls wait for cleanup, including when a raw Web input is locked by the provider. A producer cleanup failure preserves the successful result.
+
+For browser uploads, a read error already observed when the worker returns audio stops preparation with the original error, even if the recording contains all its declared samples. A raw provider may have received an earlier portion of the audio. Casai does not drain the rest of an upload to check for errors after the provider finishes early.
+
+While a completed Transcriber or Translator call is pending, abort or provider failure rejects it promptly with the original reason. This also covers a provider that ignores cancellation and a producer that is still closing. Cleanup continues independently.
+
+Iterator objects and Node Readables are single-use. Iterable factories can supply fresh iterators. Supply an unread, non-flowing binary Node stream. Buffered bytes are fine. Text-decoded streams and object-mode string chunks fail validation. Casai requests data on the first consumer pull. An iterator's `return()` can wait for a pending `next()`, so implement interruptible I/O where timely release matters.
+
+Self-describing recordings supply their layout. With a reusable raw layout configured, `.loadsAudio` starts classification with up to 4 KiB of the supplied bytes and reads stream prefixes only after claiming the source. On Node and in the browser, plausible QuickTime, MP4 or EBML headers can extend that prefix up to 64 KiB. If the prefix remains inconclusive, pass a Blob with the recording's MIME type or use a component without `sourceFormat`. For actual raw samples with a similar prefix, use numeric PCM samples or an `audio/pcm` Blob with the matching layout. A declared encoded MIME selects recording handling even without a recognizable header. Node paths and URLs use native opening. Headerless paths and URLs use explicit native demuxer and sample settings. Ordinary raw streams remain unsniffed. Headerless MP3 and ADTS can resemble PCM, so use `.loadsAudio` with an identified recording.
+
+Ordinary file transcription already forwards the tested Safari MediaRecorder MP4 unchanged as `audio/mp4`. You can pass its bytes or a Blob assembled from the recording's chunks, even when the Blob has an empty or incorrect MIME type. This path needs a transcription provider that accepts the encoded file. For live transcription or translation, send the original encoding if the adapter accepts it. A PCM-only model needs decoded samples.
+
+For ordinary file transcription, a reusable `sourceFormat` applies to headerless samples. The same component accepts an SDK URL object or a base64 recording with an identifiable container, such as WAV. With this layout configured, base64 starting with only an MP3 or ADTS frame prefix is ambiguous and the call fails. For headerless PCM, decode the string to bytes and pass those bytes with the layout. For an encoded recording without a recognizable header, pass encoded bytes to `.loadsAudio` with an appropriate declared MIME or demuxer. For URL objects the SDK can use the adapter's URL operation. On a download it uses an audio response MIME or identifies the bytes. Casai checks the SDK's file label and rejects known mismatches such as Matroska labeled as WebM. Use `.loadsAudio` with a WAV or FLAC target for those recordings. It can also decode AIFF and Sun AU for raw model input. A headerless PCM Blob's declared rate and channel count must agree with the layout used for conversion. Ordinary direct PCM, PCMU and PCMA delivery checks those declarations against the model target.
+
+The installed SDK looks past up to 128 KiB of leading ID3 metadata to identify MP3 audio. Embedded artwork can exceed that limit. A declared `audio/mpeg` MIME cannot override the SDK's byte detector. Use `.loadsAudio` with WAV or FLAC output when the SDK cannot identify the file.
+
+Ordinary PCM conversion reads extensible WAV recordings with left-aligned integer samples, including 20 bits stored in 24 and 24 bits stored in 32. With a reusable raw layout, MPEG transport streams, ASF/WMA and FLV uploads go through `.loadsAudio`. Untagged MP3 and ADTS AAC also count as encoded when three consistent frame headers fit within the 4 KiB prefix at their declared offsets. Shorter or inconclusive prefixes can be valid PCM. Supply a declared encoded Blob MIME or a native demuxer for those recordings.
+
 Configure the model's **target** once. For example, `inputAudioFormat: { type: 'audio/pcm', rate: 24000 }` requests 24 kHz mono, signed 16-bit little-endian PCM for the model. It applies to transcription with a raw-input model and to translation. For ordinary file transcription, omit it and Casai sends the provider an encoded recording.
 
 <a id="guide-audio-without-node-av" name="guide-audio-without-node-av"></a>
 
 #### What to pass for each audio source
+
+A speech result can carry its sample rate in `audioFormat` or its MIME parameters. On an ordinary call, a compatible PCM, PCMA or PCMU target with no rate inherits the selected file's rate for that invocation. A different PCM rate requires a complete `sourceFormat` to convert the samples. With `.loadsAudio`, always give a selected headerless PCM file its source rate, channels and encoding. A native recording upload preserves MIME parameters such as `codecs=opus` when forwarding original bytes. Conversion uses the output format.
+
+Aborting while `.loadsAudio.asStream` opens an input rejects the call with your abort reason. If an async generator is waiting inside `next()`, its cleanup finishes when the producer releases that wait.
 
 | Your input | Source format information you supply | How Casai handles it |
 | --- | --- | --- |
@@ -2300,7 +2531,9 @@ Configure the model's **target** once. For example, `inputAudioFormat: { type: '
 | Headerless `Int16Array`, `Int32Array`, `Float32Array` or `Float64Array` | Set `sourceFormat.sampleRate` in Hz and `sourceFormat.channels`. The array type supplies the encoding. | Casai reads interleaved samples. For file transcription it wraps them in WAV. For raw model input it converts them to the target. |
 | Headerless bytes or a raw chunk stream that **already matches** `inputAudioFormat` | None beyond the configured model target. | An ordinary component forwards the samples as supplied. |
 | Headerless bytes or a raw chunk stream that **needs conversion** | Set `sourceFormat` with `sampleRate`, `channels` and `encoding`. A byte buffer or base64 chunk carries none of those fields. | Casai converts integer or floating-point PCM. A raw stream is processed as chunks arrive. |
-| Another encoded recording, such as WebM/Opus, MP3, or video | None for normal files. | For file transcription, send a recording the provider accepts directly. For decoding, track extraction or conversion, `.loadsAudio` in Node.js lets FFmpeg inspect the container and its audio tracks. |
+| Another encoded recording, such as WebM/Opus, MP3, or video | None for normal files. | For file transcription, send a recording the provider accepts directly. For local preparation, browser `.loadsAudio` handles supported recordings such as WebM/Opus. For MP3, native format options or explicit track selection, use Node.js `.loadsAudio` with FFmpeg. |
+
+WAV recordings from streaming writers can leave the RIFF and final audio sizes at zero or `0xffffffff`. For raw input, Casai reads those samples to the end of the supplied recording. An incomplete PCM frame or a file ending before its declared size raises a validation error.
 
 For example, a browser file picker can hand its WAV `File` straight to a translation component. The recording can be stereo or sampled at a different rate.
 
@@ -2330,9 +2563,13 @@ Choose **WAV file**, **Web Audio AudioBuffer** or **Headerless PCM** under **Rec
 
 Direct WAV conversion supports little-endian RIFF/WAVE containing integer PCM or IEEE floating-point audio. Use `.loadsAudio` for compressed WAV, WebM/Opus or other containers that need decoding. For a model that accepts a different raw encoding, such as G.711, supply chunks already in that encoding.
 
-For byte input, Casai accepts `pcm_u8`, `pcm_s16le`, `pcm_s24le`, `pcm_s32le`, `pcm_f32le` and `pcm_f64le`. The browser and Node.js use workers for PCM conversion. In a browser, allow `blob:` workers in the Content Security Policy. The verified browser pairing uses `cascada-engine` version 0.7.0. Casai's published dependency range still requires a coordinated update.
+For byte input, Casai accepts `pcm_u8`, `pcm_s16le`, `pcm_s24le`, `pcm_s32le`, `pcm_f32le` and `pcm_f64le`. The browser and Node.js use workers for PCM conversion. In a browser, allow `blob:` workers in the Content Security Policy. Casai requires `cascada-engine@^0.7.0` for its browser exports and stream composition.
 
-A direct `ReadableStream` supplies raw model chunks, optionally with `sourceFormat` for conversion. For a WAV, pass the `File` or `Blob` itself. If a finite encoded recording arrives only as a stream in the browser, `await new Response(stream).blob()` gives Casai the whole recording with its header. On Node.js, `.loadsAudio` accepts an encoded byte stream directly. Keep supplied samples unchanged until consumption finishes and supply a fresh stream for each call.
+A direct `ReadableStream` supplies chunks in the model's wire format. Use `sourceFormat` for headerless PCM conversion. For a WAV, pass the `File` or `Blob` itself. For a completed-file operation in the browser, `await new Response(stream).blob()` collects a finite recording with its header. For live captions, hand the ordered stream to a compatible adapter or use `.loadsAudio` to convert a supported recording stream to PCM on Node.js or in the browser. Keep supplied samples unchanged until consumption finishes and supply a fresh stream for each call.
+
+An application can pass a recording from a same-origin iframe through the same positional calls and `.run()`. For example, a file picker in the iframe can supply a `File` directly. AVI, Core Audio Format (CAF) and Sony Wave64 carry recognizable container headers. Use `.loadsAudio` on Node to decode their audio tracks.
+
+When a completed transcription or translation needs PCM stream conversion, Casai releases the original reader and its worker when the provider finishes or fails, including when the provider reads only a prefix. With `.asStream`, the caller owns the live result. Pass an `abortSignal` and abort it when abandoning the input to release a pending read even if the provider still holds its reader.
 
 <a id="guide-audio-with-node-av" name="guide-audio-with-node-av"></a>
 
@@ -2346,21 +2583,48 @@ npm install node-av@npm:node-av-lgpl@7.1.0
 
 Pass the original recording to `Transcriber.loadsAudio` or `Translator.loadsAudio`. FFmpeg detects the input container, codec, rate and channels and selects the best audio track. Usually the only format setting is the **target** your model accepts. For a raw-input model use `inputAudioFormat`. For file transcription use `fileAudioTarget` with the accepted container and codec. Add a target rate or channel count only when the model requires it.
 
-For example, POST a browser's original `MediaRecorder` recording or a video file to your server. This transcription model takes a 16 kHz mono PCM16 WAV.
+Node preserves interior pauses when it decodes a raw track or converts a file. An interior pause is time between two groups of recorded samples. For example, if one group ends at 0.5 s and the next begins at 1.5 s, the recording contains a one-second pause. A WebM/Opus packet copy keeps that interval in the packet timestamps. Raw PCM and PCM WAV write silent samples at the output rate. A compressed packet copy into a flat file fails if it would shorten the pause. Choose a primary target such as PCM WAV to convert compressed input. Playback duration includes the pause in every case. A millisecond container clock can round the end of one frame and the start of the next differently. Casai accounts for that precision when deciding whether to insert silence. When 20 ms PCM packets have an actual 1 ms gap, raw and WAV output preserve all 48 silent samples at 48 kHz. Successive decoded frames that share a timestamp still contribute all their samples.
+
+`maxPreparedAudioBytes` defaults to 32 MiB. It bounds finite PCM conversion, WAV wrapping and the PCM prepared for a raw model or a native encoder. For an ordinary WAV File or Blob sent to a raw model, Casai can reject an oversized conversion from a header that establishes the complete sample count. For example, a 16 kHz mono PCM16 encoder uses 32,000 bytes per second of audio including generated silence, even when an AAC decoder works in floating point. A timestamp-only copy spends bytes on the packets and container it stores. The buffered file has the same default limit. Set `fileAudioTarget.maxBytes` to give the completed file, including its headers, a separate limit. Use `fileAudioTarget.maxDurationSeconds` to limit playback time.
+
+A WAV packet copy charges every silent sample it generates to `maxPreparedAudioBytes`. For example, two one-second pauses in 48 kHz mono PCM16 need 192,000 bytes of generated silence. The completed WAV, including its recorded samples and headers, must also fit the file limit.
+
+Raw audio that uses exactly `maxPreparedAudioBytes` bytes fits the limit. When a PCM WAV or standalone FLAC has a known sample count, Casai can reject oversized output before the provider call at the original rate or when upsampling. Other inputs, including downsampled recordings and codecs that trim padding, enforce the byte budget as audio is produced. Their provider call may already have started. Ordinary live raw streams remain open-ended.
+
+For example, POST a browser's original `MediaRecorder` recording or a video file to your server. This application accepts up to five minutes and a 10 MiB output file. Its transcription model takes a 16 kHz mono PCM16 WAV.
+
+On an upload server, FFmpeg's default diagnostics can write resource URLs to stderr, including signed query strings on referenced files. At Node process startup, use `import { Log, AV_LOG_QUIET } from 'node-av'` and call `Log.setLevel(AV_LOG_QUIET)` before opening media. The host owns this process-wide setting, including all Casai workers and other node-av users.
 
 <!-- typecheck: transcribe-video-track -->
 ```typescript
 const transcribeUpload = create.Transcriber.loadsAudio({
   model: transcriptionModel,
-  fileAudioTarget: { format: 'wav', codec: 'pcm_s16le', rate: 16000, channels: 1 },
+  fileAudioTarget: {
+    format: 'wav', codec: 'pcm_s16le', rate: 16000, channels: 1,
+    maxDurationSeconds: 300, maxBytes: 10 * 1024 * 1024,
+  },
 });
 if (!request.body) throw new Error('The request needs a recording.');
 const { text } = await transcribeUpload(request.body);
 ```
 
-The request body is forward-only. For a container that needs seeking, pass a file path such as `'./interview.mp4'` or complete encoded bytes. Casai copies compatible encoded audio when possible, converts when needed and owns cleanup. To select a different audio track, set `mediaSettings.track` to its zero-based stream index. FFmpeg also needs an input description for headerless PCM when its rate already matches the model. Supply `sourceFormat` with rate and channels for a numeric sample array, or include the encoding for raw bytes, streams or paths. An ordinary component can forward already-compatible raw bytes with only `inputAudioFormat`. Keep `mediaSettings.format` for an explicit native demuxer override.
+The request body is forward-only. For a container that needs seeking, pass complete encoded bytes. A path such as `'./interview.caf'` also keeps native seeking. Casai copies compatible encoded audio when possible, converts when needed and owns cleanup. To select a different audio track, set `mediaSettings.track` to its zero-based stream index. Headerless PCM needs an input description even at the model rate. Supply `sourceFormat` for numeric samples or raw bytes/streams. For headerless paths and URLs, select `mediaSettings.format` and native sample options. An ordinary component can forward already-compatible raw bytes with only `inputAudioFormat`. An explicit native demuxer override takes precedence for non-array inputs.
 
-`.loadsAudio` loads the optional binding on invocation and requires Node.js with `node-av` installed. `.asStream` selects incremental results for either direct or native input. Ordinary `SpeechGenerator` and `Translator` calls return completed audio bytes. [Completed audio](#guide-completed-audio-and-tools)
+A reusable PCM layout also recognizes HLS and FFconcat manifest headers. Uploaded manifests retain the same child-resource access limits as other uploads. Pass a trusted playlist by its original path or URL when its segments use relative references.
+
+For headerless uploads, the MIME type determines which sample description to supply.
+
+| Uploaded Blob | Input settings for Node `.loadsAudio` |
+| --- | --- |
+| `audio/pcm` | Supply `sourceFormat` with the recording's encoding, sample rate and channel count, or select an explicit native demuxer. |
+| `audio/L16` | These are signed 16-bit big-endian samples. Use `mediaSettings.format: 's16be'` and the recorded sample rate and channel layout. [L16 media type](https://www.rfc-editor.org/rfc/rfc2586) |
+| `audio/pcmu` or `audio/pcma` | Use `'mulaw'` or `'alaw'`, respectively. An 8 kHz mono μ-law example uses `mediaSettings: { format: 'mulaw', options: { sample_rate: 8000, ch_layout: 'mono' } }`. |
+
+With the native demuxer omitted, a recognizable recording supplies its own format. This includes AMR phone recordings, NIST SPHERE speech files, WavPack, True Audio, MPEG program streams and containers such as NUT and RealMedia. For untagged AC-3, E-AC-3, DTS, MPEG Layer II/III or AAC, Casai follows frame lengths within the 4 KiB prefix. A lone sync word can occur in raw PCM.
+
+Ordinary raw-input calls also accept PCM WAV files whose writer omitted the final alignment byte after an odd data chunk or recorded a stale average byte rate. The channel layout, sample rate, sample width and complete sample frames still determine what is sent to the model.
+
+On Node.js, `.loadsAudio` loads the optional `node-av` binding on invocation. Browsers start a dedicated worker on demand for supported recordings. Decoded `AudioBuffer` values and described numeric samples use a smaller PCM worker. Enable code splitting in your bundler to defer downloading the recorder until it is needed. An unsplit bundle that imports `Transcriber` can include both workers up front. Use named imports for non-audio components so bundlers can remove unused audio modules. `.asStream` selects incremental results for either direct or native input. Ordinary `SpeechGenerator` and `Translator` calls return completed audio bytes. [Completed audio](#guide-completed-audio-and-tools)
 
 <a id="guide-loading-media-and-format-auto-detection" name="guide-loading-media-and-format-auto-detection"></a>
 
@@ -2370,7 +2634,7 @@ Use `.withAudio` to return an inherited audio component to ordinary supplied-aud
 
 Casai tracks each stream handed to a component or to native preparation. Handing the same `ReadableStream` to Casai again raises `ValidationError` before another native read or provider request. A failure after handoff still claims that stream; validation, missing-installation and cancellation failures before handoff do not. Supply a fresh stream for another attempt. This identity check does not detect external consumption or every reused iterator, and never buffers or replays the input.
 
-Use `Transcriber.loadsAudio` or `Translator.loadsAudio` for a file path, media URL, encoded `Uint8Array`/`ArrayBuffer` or `ReadableStream<Uint8Array>`. FFmpeg/node-av handles acquisition internally; no loader or public backend binding is configured. A relative path therefore resolves against the process working directory, not a loader root. Every `.loadsAudio` call requires node-av, including a simple WAV recording; it has no JavaScript file/fetch fallback. A missing native installation is reported when preparation is requested. Construction does not open media. Source settings live in `mediaSettings`: `track` selects an absolute container stream index, `format` optionally forces an input demuxer, and `options` is an open dictionary of native FFmpeg input options and native-compatible scalar values. Option availability and handling belong to the installed backend. Omit `format` for normal recordings.
+Use `Transcriber.loadsAudio` or `Translator.loadsAudio` for a file path, media URL, encoded `Uint8Array`/`ArrayBuffer` or `ReadableStream<Uint8Array>`. FFmpeg/node-av handles acquisition internally; no loader or public backend binding is configured. A relative path therefore resolves against the process working directory, not a loader root. Every Node.js `.loadsAudio` call requires node-av, including a simple WAV recording. A missing native installation is reported when preparation is requested. Construction does not open media. Source settings live in `mediaSettings`: `track` selects an absolute container stream index, `format` optionally forces an input demuxer, and `options` is an open dictionary of native FFmpeg input options and native-compatible scalar values. Option availability and handling belong to the installed backend. Omit `format` for normal recordings.
 
 FFmpeg probes the content. A path or URL can also provide a filename or response Content-Type. Casai currently passes an uploaded `File` or `Blob` to FFmpeg as bytes, so detection uses its contents. An extensionless recording can work. Stream inspection may read packets or decode frames from other tracks, including video, to discover their metadata. Only the selected audio goes into the prepared output. Compatibility depends on the installed build's demuxers/codecs and the input's ability to seek. A supplied byte stream retains its read-ahead for the same execution and remains forward-only.
 
@@ -2380,21 +2644,41 @@ Configure `inputAudioFormat` for the raw format the model accepts. Casai prepare
 
 File transcription preserves the selected audio's quality within the provider's accepted formats and limits. It keeps a compatible encoding and sample properties, using native track extraction or remuxing where possible. Casai checks the primary target and then its alternatives in declaration order for a compatible copy. If none matches, it converts to the primary target, preserving sample properties within that target's constraints and native encoder support. Choose a lossless primary target when you want to avoid another lossy encoding pass; alternatives are used only for copying. It does not force every recording to PCM16 WAV or 24 kHz mono. Larger files increase memory and upload time without restoring information absent from the source. Native model information does not currently establish accepted file targets, so `.loadsAudio` file transcription requires a target describing accepted formats and limits in the finished component's trusted configuration, including inheritance. One known compatible target is sufficient; a set of accepted alternatives permits preserving more source encodings without copying a complete provider catalog. Named calls can override that target. Raw transcription instead accepts `inputAudioFormat` from configuration or the call. The file target is separate from source `mediaSettings` and cannot be combined with `inputAudioFormat`, which selects raw streaming instead. Output must also be correctly handled by the SDK's file-input path. An output that cannot fit its configured bounds fails rather than silently losing speech, being split into extra model calls or triggering a trial-upload/re-encoding loop.
 
-Copy/remux compatibility and reported file-format metadata come from native inspection. A later format change inside a playlist may not be reflected in that metadata. Duration limits include encoder padding and accept recordings exactly at the limit. For file transcription, choose a container the SDK identifies correctly. For example, FFmpeg can produce AIFF, but the SDK's byte detector would label it as WAV. `.loadsAudio` rejects an unidentified non-WAV file before contacting the provider.
+Copy/remux compatibility and reported file-format metadata come from native inspection. A later format change inside a playlist may not be reflected in that metadata. File duration limits include encoder padding and accept recordings exactly at the limit. The SDK can label these file transcription muxers (`wav`, `flac`, `ogg`, `opus`, `mp3`, `mp4`, `ipod`, `adts` and `webm`). This applies to the primary target and every alternative. Matroska, AIFF and Sun AU remain supported inputs. Choosing them as outputs raises `ConfigError` at construction or `ValidationError` on a named override before media I/O. Casai also checks the SDK label against the completed file before dispatch.
+
+If the endpoint accepts the source M4A recording, ordinary file transcription can send it directly. Choose ADTS only for an endpoint that accepts AAC in that form. Repackaging the existing AAC frames keeps the upload compressed and avoids encoding them again. M4A can tell a player how many initial encoder samples to skip. Plain ADTS has no equivalent trim instruction. In one 48 kHz recording the same words began 1,024 samples (21.3 ms) later after copying. Casai accepts native encoder padding at the beginning or end of an explicitly requested compressed recording. To keep the decoded sample boundaries, convert the original to PCM WAV at its source rate. FLAC also applies the source trims, but the installed native encoder can fill its last block with silence. A pause between parts of the recording still follows the interior-pause rules above. [AAC timing in M4A](https://developer.apple.com/documentation/quicktime-file-format/appendix_g_audio_priming_handling_encoder_delay_in_aac)
 
 Opening and stream inspection may read packets, seek or wait for network data before prepared audio is available. A supplied byte stream uses FFmpeg's default probe size. An explicit `mediaSettings.format` bypasses format detection and still allows stream-info inspection. Use invocation cancellation and applicable native probe or network options. Failed detection or an unsuitable override reports an error.
 
-`.loadsAudio` uses one media-preparation path to open the resource, select the native best audio track or explicit index, and prepare that audio for the model. It does not hand the resource to a second SDK downloader. Ordinary Transcriber separately accepts supplied encoded/raw audio or a native URL through the SDK `download` hook. Use an explicit preparer for application-owned downloads or fresh streams. FFmpeg can feed the raw-audio SDK stream while reading the resource, after required probing; the encoded-file SDK operation needs complete prepared bytes. Provider limits and first-result timing still apply. Completed audio results retain their output audio in memory.
+MOV and M4A recordings can contain playback edits that skip part of a take. Decoding applies the selected track's playback boundaries before resampling or encoding, even when an edit ends partway through a frame. For example, an M4A copy can preserve a cut inside the final AAC block. If the endpoint accepts only ADTS, Casai can convert to that target when it identifies the partial block during inspection. A boundary first discovered during a copy causes that copy to reject before upload if it would restore removed audio.
+
+For a movie with several edits, the native library can expose a splice without identifying its exact restart sample. Casai stops before delivering the packet at that splice. Export a flattened recording to use that material. A recording with a recognizable QuickTime movie header or a file-type box after padding takes the encoded route even with a reusable PCM layout.
+
+Pass a MOV, MP4 or M4A path directly to Node `.loadsAudio`, for example `await transcribe('interview.mov')`. File URLs and HTTP(S) URLs with movie filenames work the same way, including signed URLs with a query string. For a movie served from an endpoint such as `/download/123`, set `mediaSettings: { format: 'mov' }`. Casai checks the selected track's edits and plays the recording through the same native resource handle.
+
+You can also pass complete bytes, a File/Blob or a streamable upload. Casai reads track IDs, clocks and playback edits as the header arrives, skipping large video and audio sample tables. A fast-start movie can have a large index. If an upload needs seeking, pass the original Blob, bytes or a seekable resource. A streamable HTTP movie can play when its server ignores range requests.
+
+A leading empty edit can position a track on the movie timeline. Prepared audio starts at the track's first playable sample and stops at its authored end. For fragmented AAC, Casai can verify a single normal-speed edit that skips one AAC frame of priming against the first packet. A zero-duration edit spans the subsequent media. A finite edit also limits the permitted extent of the fragments. Export the edited audio as WAV when the selected track's edits cannot be verified. Another track's edits do not prevent a verified track from playing.
+
+On an unedited movie track, recorder timestamps can catch up at fragment boundaries. Decoded audio stays continuous while its samples cover the next timestamp. A timestamp beyond those samples preserves the pause.
+
+An MXF header partition within the classification prefix selects encoded handling even with a reusable PCM layout. A short SMPTE label alone can occur in genuine raw samples.
+
+`.loadsAudio` uses one media-preparation path to open the resource, select the native best audio track or explicit index, and prepare that audio for the model. It does not hand the resource to a second SDK downloader. Ordinary Transcriber accepts supplied audio or a native URL through the SDK's URL or download operation. Use an explicit preparer for application-owned downloads or fresh streams. FFmpeg can feed the raw-audio SDK stream while reading the resource, after required probing; the encoded-file SDK operation needs complete prepared bytes. Provider limits and first-result timing still apply. Completed audio results retain their output audio in memory.
 
 The native media path does not inherit the SDK downloader's URL protections or byte limits. Applications exposing media tools must authorize the resources models can select, including local files, redirects and playlist children. A closed input schema alone does not establish that authority. Server-resolved recording identifiers and application-controlled preparation are useful where arbitrary resource access is inappropriate.
 
-A `.loadsAudio.asTool` component requires configured `audio`, possibly inherited. SDK tool execution and injected tool calls use that source; model arguments cannot replace it. Declared context fields may still serve callbacks, but even a field named `audio` is application data rather than a resource override. Use a closed empty schema when no public data is needed. Ordinary application calls and `.run({ audio, ... })` retain explicit trusted source overrides. Dynamic model-selected native resources belong in an explicit Function/Script workflow that resolves and authorizes the recording before invoking `.loadsAudio.run()`. Ordinary Transcriber tools still accept native SDK URL input with downloader protections. FFmpeg protocol options do not provide a general destination/redirect/playlist authorization mechanism.
+A completed `.loadsAudio` file target rejects `providerOptions.elevenlabs.sourceUrl` at construction or invocation before reading the recording. ElevenLabs would transcribe that URL in place of the prepared file. Use ordinary Transcriber for an intentional provider-owned URL. Other provider settings, including diarization, remain available.
 
-`.loadsAudio` owns resources it opens until the SDK accepts them. Preparation, cancellation or an early dispatch failure closes those resources. After handoff, consume or cancel the native stream result under its existing ownership rules.
+A `.loadsAudio.asTool` component requires configured `audio`, possibly inherited. SDK tool execution and injected tool calls use that source; model arguments cannot replace it. Declared context fields may still serve callbacks, but even a field named `audio` is application data rather than a resource override. Omit the input schema when the tool takes no public arguments. Ordinary application calls and `.run({ audio, ... })` retain explicit trusted source overrides. Dynamic model-selected native resources belong in an explicit Function/Script workflow that resolves and authorizes the recording before invoking `.loadsAudio.run()`. On ordinary Transcriber tools, configure `download: createDownload({ maxBytes })` to apply the SDK's downloader protections. FFmpeg protocol options do not provide a general destination/redirect/playlist authorization mechanism.
+
+`.loadsAudio` closes its resources on preparation failure, cancellation and early dispatch failure. On `.asStream`, choose `fullStream` to read events or await a native result promise to collect them. Once you choose, Casai observes native completion and releases any unfinished converter or upload, including when a provider finishes after reading one chunk. Pass a per-invocation abort signal if you may abandon the result before it finishes.
 
 A Function or Script workflow can resolve a recording ID and call a configured `.loadsAudio` component through `.run({ audio, mediaSettings })` with fresh private credentials or a track choice. The component owns preparation and cleanup.
 
-Keep source headers in `mediaSettings.options.headers`; model `headers` authenticate the model request separately. A supplied `mediaSettings` object in `.run()` replaces the whole configured group. Include settings you want to retain when supplying fresh credentials; `{}` restores media defaults, while an omitted group retains configuration.
+Keep media credentials in `mediaSettings.options.headers` and model credentials in `headers`. A supplied `mediaSettings` object in `.run()` replaces the whole configured group. Include settings you want to retain when supplying fresh credentials; `{}` restores media defaults, while an omitted group retains configuration.
+
+For private URLs, for example `await transcribeUpload(signedRecordingUrl)`, FFmpeg can include the URL or a playlist child's URL in native stderr diagnostics, even on failure. In the Node entry point use `import { Log, AV_LOG_QUIET } from 'node-av'` and call `Log.setLevel(AV_LOG_QUIET)` before any media request. Raising the log level later affects the whole process. Returned native errors can also contain resource details. Keep those details in trusted application diagnostics.
 
 <a id="guide-distributing-node-av" name="guide-distributing-node-av"></a>
 
@@ -2419,6 +2703,8 @@ When an agent invokes `Translator.asTool`, the application receives the audio an
 ### Browser voice sessions
 
 Use the AI SDK’s experimental realtime client in the browser and `VoiceAgentBackend` on your server. For a token-based session in React, pass a browser-compatible realtime model and `api: { token: '/api/voice/setup' }` to `experimental_useRealtime` from `@ai-sdk/react`. Call `connect()` when the user starts the conversation and `close()` when it ends. For a model that supports Live WebRTC, point `api.session` at your server’s WebRTC route instead. [AI SDK browser example](https://ai-sdk.dev/docs/reference/ai-sdk-ui/use-realtime)
+
+When a realtime model supplies its own browser transport, pass `api: { provider: '/api/voice/setup' }` and implement the setup route expected by that model. The native session forwards the route, optional capture stream and cancellation signal to the transport. For an application-owned WebSocket relay, use `api.websocket` and optional `api.protocols`.
 
 <a id="guide-voiceagentbackend" name="guide-voiceagentbackend"></a>
 
@@ -2475,9 +2761,13 @@ The SDK browser sends `{ sessionConfig }` to the token route. Select the prefere
 
 The ordinary call prepares instructions and returns SDK session setup; `.run()` is its named form. The component holds no mutable session state. The browser owns the live connection. `executeTool(call, executionOptions)` selects an available registered tool, validates its arguments/context through the same runner as other Casai tool calls, and executes once, forwarding the supplied call ID and cancellation. Unknown or unavailable tools are rejected. Model arguments remain separate from server-supplied trusted context.
 
+`createWebRTCSession` requires a string `sdp` before preparing session instructions or tool definitions. `executeTool` requires a string `toolCallId` before execution and accepts only `toolsContext` and `abortSignal` in its options. [Realtime plan](../api-surface-improvements-plan.md#6-validate-realtime-requests-at-entry)
+
 `executeTool()` is a direct executor, like a native tool's `execute()`: it does not evaluate `needsApproval` or run the LLMAgent approval loop. The application must authorize the call and obtain any required user approval before invoking it.
 
 This method returns the tool's execution result. The realtime browser sends that result as native function-output JSON; it does not apply the language-generation tool's `toModelOutput` formatter. Returning encoded audio or images therefore sends tool data rather than playing audio or creating a rich media tool message. Use the native session's speech response or application playback for audio delivery.
+
+For a tool with a durable effect, bind the authenticated account and conversation on the server and pass the real `_toolOptions.toolCallId` to the operation. The SQLite ticket example inserts one ticket under a unique account, conversation and call ID. A retry returns that ticket, including after reconnecting to the database. Reusing the ID with a different subject fails. The ticket row itself records the effect. For an external payment or fulfillment service, pass an idempotency key to that service as well. An independent local receipt cannot resolve a crash between an external charge and the receipt write. [Ticket example](https://github.com/geleto/casai/blob/main/docs/examples/voice-ticket.mjs) · [Executed backend calls](https://github.com/geleto/casai/blob/main/tests/fixtures/streaming-voice-workflow.test.mjs)
 
 Convert a completed `undefined` result to JSON `null` at the HTTP boundary, as above. Native `onToolCall` treats an `undefined` return as no automatic submission, so returning it directly leaves the call pending. `Response.json(undefined)` also fails. The helper preserves the original execution result; this conversion belongs to the application's transport response.
 
@@ -2602,7 +2892,7 @@ const workflow = create.Script({
 const video = await workflow();
 ```
 
-Calls return native `video`, `videos`, warnings, responses and provider metadata. File values expose bytes, base64 and media type. Supported frame/reference inputs, dimensions, duration, audio and other settings depend on the provider. The SDK owns direct or asynchronous generation, including polling, webhook completion, retries and downloads; the component stores no job state.
+If a UI needs progress for a detached job today, use the SDK’s `experimental_startVideo` and `experimental_getVideoStatus`. Keep the returned `operation` in application state, pass it with the same model to each status check, and present the completed media when available. If a provider delivers the generated video directly to your storage, the SDK reports `uploadedVideos`. An upload-only result has an empty `videos` array. Use the application's storage reference for playback. Read `video` when the result contains a local file. File values expose bytes, base64 and media type. Supported frame/reference inputs, dimensions, duration, audio and other settings depend on the provider. The SDK owns direct or asynchronous generation, including polling, webhook completion, retries and downloads; the component stores no job state.
 
 Use text/template/script/function preparation and compatible `.asTool` forms as with other generators. Templates render only an object prompt's text; supplied media remain native input. There is no `.asStream` form. Tools return file payloads; their default model output requires a calling model that accepts video files, or an explicit `toModelOutput` mapping. Native output files can be rendered by any UI; Casai supplies no player or framework-specific component. See the [AI SDK video reference](https://ai-sdk.dev/docs/reference/ai-sdk-core/generate-video) and the [matrix](https://casai.run/documentation/reference/) for individual settings.
 
@@ -2612,7 +2902,7 @@ Use text/template/script/function preparation and compatible `.asTool` forms as 
 
 Each call carries the conversation so far as its `messageHistory`. The ordinary call takes the new prompt or context first and the message history last, and the result's `messageHistory` holds that history, the new turn, and the reply. Store it and pass it to the next call. A component holds no conversation of its own, so one component serves many users.
 
-Casai history inputs accept `readonly ModelMessage[]`, including frozen arrays: shorthand history, `.run({ messageHistory })` and `.resume(history)`. Casai copies the outer array and borrows its messages; keep those messages unchanged while the call or stream is running. Native `.generate()`/`.stream()` parameters retain the SDK's own types.
+Casai history inputs accept `readonly ModelMessage[]`, including frozen arrays: shorthand history, `.run({ messageHistory })` and `.resume(history)`. Casai copies the outer array and borrows its messages; keep those messages unchanged while the call or stream is running. Casai's `.generate()` and `.stream()` also accept outer readonly lists and selected tagged file parts. A value annotated with the SDK's `Agent` type uses its native input signature.
 
 <!-- typecheck: history -->
 ```typescript
@@ -2653,9 +2943,13 @@ This example's `chat` has no configured prompt, so the call adds no new turn. If
 
 Use `result.messageHistory` as the conversation state for the next turn. For streaming, use `await result.messageHistory` after consuming the stream.
 
+Saved history starts with the original conversation and any initial approval results. Each step contributes its SDK-recorded steering messages in order, followed by its response. If ?Ship to Leeds? reaches the step, resuming that history includes the correction. Two delivered corrections with identical text remain two entries. Edits to the provider prompt in `prepareStep` leave the SDK record intact.
+
+Give each steered invocation a fresh `experimental_steering` handle on `.run()` or `.resume()`. The supplied handle takes precedence over `prepareCall`. A hook can supply one when the caller omits it. Reusable `Config` and `LLMAgent` settings reject `messageHistory` and `experimental_steering` at construction.
+
 All agents accept `agent(messageHistory)` when no payload is required, or `agent(context, messageHistory)` when it is. History is never rendered. The configured prompt is prepared and appended as a new turn; a string source override such as `agent("Explain {{ topic }}", { topic: "embeddings" }, messageHistory)` renders only that new prompt. For an authored message-array template, use configuration or `.run({ prompt: templateMessages, context, messageHistory })`. Do not put already rendered history into a prompt slot. Native message objects have no rendered/executed marker; the explicit source/history boundary supplies that distinction.
 
-Configured and named prompts also accept a single native message: `agent.run({ prompt: { role: 'user', content: 'Hello' } })` is equivalent to supplying a one-element prompt array. Inline templates render that message's text slots; script/function preparers may also return a single message. A bare positional object remains application context. Native `.generate()`/`.stream()` parameters retain the SDK's own types.
+Configured and named prompts also accept a single native message: `agent.run({ prompt: { role: 'user', content: 'Hello' } })` is equivalent to supplying a one-element prompt array. Inline templates render that message's text slots; script/function preparers may also return a single message. A bare positional object remains application context. Casai's `.generate()` and `.stream()` also accept outer readonly lists and selected tagged file parts. A value annotated with the SDK's `Agent` type uses its native input signature.
 
 `messageHistory` is Casai's field; SDK results have no field holding the whole conversation. An SDK application keeps its input messages and appends `responseMessages`, but a rendered agent prepares the new turn itself, so the application never sees it. Casai adds the field without changing SDK response fields or callback payloads. Wherever Casai stores or passes a conversation, it uses the name `messageHistory`; `messages` remains only in the SDK's own APIs.
 
@@ -3009,7 +3303,7 @@ const observed = create.LLMAgent({
 });
 ```
 
-Streaming completion callbacks require the stream to progress to completion. `onChunk`, `onError`, and `onAbort` apply to streaming execution. Lifecycle observers passed to `.run()` run alongside the configured observers; both are awaited, their failures are ignored as in the SDK, and completion order is not guaranteed. `onChunk` still pauses stream processing until its observers settle. Control hooks use replacement semantics: a supplied `onError` replaces the configured handler and preserves its retry decision; supplied preparation/repair hooks and transform lists likewise replace configured values. See [SDK lifecycle callbacks](https://ai-sdk.dev/docs/ai-sdk-core/generating-text#lifecycle-callbacks-experimental).
+Streaming completion callbacks require the stream to progress to completion. `onChunk`, `onError`, and `onAbort` apply to streaming execution. Lifecycle observers passed to `.run()` run alongside the configured observers; both are awaited, their failures are ignored as in the SDK, and completion order is not guaranteed. `onChunk` still pauses stream processing until its observers settle. The SDK delivers `onWarning` to configured and call observers without waiting for them. Control hooks use replacement semantics: a supplied `onError` replaces the configured handler and preserves its retry decision; supplied preparation/repair hooks and transform lists likewise replace configured values. See [SDK lifecycle callbacks](https://ai-sdk.dev/docs/ai-sdk-core/generating-text#lifecycle-callbacks-experimental).
 
 Each LLMAgent reports its own usage through these callbacks and the SDK's `usage` fields. These do not add up every model call inside a Script or Template; aggregate the calls your application owns for workflow-wide reporting.
 
@@ -3160,7 +3454,7 @@ Wrap creation and `await component(...)` in `try/catch` when handling failures. 
 | :--- | :--- |
 | Invalid configuration or unsupported schema/binding contracts, even when discovered lazily | `ConfigError`, exported from `casai` |
 | Invalid call arguments or Casai input/context/output/stream-element validation, including unknown approvals in `resume()`, unknown tools in `executeTool()`, and repeated handoff of a known ReadableStream input to a streaming component | `ValidationError`, exported from `casai` |
-| Template or script compilation/execution | `TemplateError` or `ScriptError`; inspect `cause` for the underlying failure |
+| Template or script compilation/execution | `TemplateError` or `ScriptError`. For a nested operation failure, use `isPoisonError` from `casai` on `error.cause`. Each member of its `errors` array carries the original cause. |
 | Provider requests or structured LLMAgent output | SDK error types and their documented instance checks |
 | Streaming generation or tool execution | Full-stream `error` / `tool-error` parts, callbacks, and promise/iterator failures |
 | Cascada native `stream`/`tstream` failure | Cascada terminates at the first error after the valid prefix; Casai forwards it unchanged |
@@ -3169,9 +3463,30 @@ Wrap creation and `await component(...)` in `try/catch` when handling failures. 
 | Paused or unfinished LLMAgent tool execution | Tool adapter rejects with `NoOutputGeneratedError`; ordinary calls retain native output/error semantics |
 | Native stream producers | Iterator failures and native completion/validation errors |
 
+A Script or Template can run two helpers concurrently. If both fail, inspect each cause in the group.
+
+<!-- typecheck: grouped-errors -->
+```typescript
+import { create, isPoisonError, ScriptError, TemplateError } from 'casai';
+
+declare const fetchInvoice: () => Promise<string>;
+declare const fetchReceipt: () => Promise<string>;
+const workflow = create.Template({ template: '{{ fetchInvoice() }} {{ fetchReceipt() }}', context: { fetchInvoice, fetchReceipt } });
+
+try {
+  await workflow();
+} catch (error) {
+  if ((error instanceof ScriptError || error instanceof TemplateError) && isPoisonError(error.cause)) {
+    for (const failure of error.cause.errors) console.error(failure.cause);
+  } else {
+    throw error;
+  }
+}
+```
+
 Injected tool calls use Casai's `ValidationError` for argument and tool-context validation, including when the registered tool is a native SDK tool. Private-context validation details remain in `cause`; the public message identifies the failed stage without exposing the rejected context. This matters when a coded workflow is itself a model tool, because execution error messages can become tool output sent to the model. Native SDK-owned validation and errors thrown by tool implementations retain their native behavior. Treat error causes as trusted diagnostics rather than model-facing output.
 
-`ValidationError` and `ConfigError` are distinct classes. Use their `.isInstance(error)` guards across compatible package copies; runtime-validation catches that previously used `ConfigError` must now use `ValidationError`. All Casai error classes live in `src/errors.ts`.
+`ValidationError` and `ConfigError` are distinct classes. Use `error instanceof ValidationError` for invocation failures and `error instanceof ConfigError` for configuration failures. Import the constructor from the copy that created the component. All Casai error classes live in `src/errors.ts`.
 
 For streaming, handle event errors as well as thrown errors. This example uses the full event stream so tool failures are visible alongside text:
 
@@ -3213,6 +3528,8 @@ For cancellation setup and nested deadlines, see [Cancellation, Timeouts, and Us
 ## Type-check and test workflows
 
 Casai infers input types from schemas, context, and function signatures. Output specifications determine the type of generated values; tool maps retain typed arguments and results. Use `import type` for SDK types such as `ModelMessage` and `ToolExecutionOptions`.
+
+Casai's current `GenerateTextResult` and `StreamTextResult` type arguments are tools, output and runtime context. The planned order is tools, runtime context and output, matching the AI SDK. When that change ships, update explicit two- and three-argument annotations even if they still compile. For new `onEnd` callback annotations, use `StreamTextEndEvent` from `ai`. [Migration examples](../api-surface-improvements-plan.md#migration-notes-for-the-release)
 
 Use `ComponentConfig<'Embedder'>` to annotate an ordinary Embedder configuration. The second parameter selects a source the factory supports, and the third selects delivery. For example, `ComponentConfig<'Transcriber', 'audio-resource'>` describes settings for `Transcriber.loadsAudio`. Use `ComponentConfig<'SpeechGenerator', 'text', 'stream'>` with `SpeechGenerator.asStream`. Use `satisfies` to preserve specific schema types and configured defaults. Tool factories infer their settings through `.asTool`.
 
@@ -3370,6 +3687,8 @@ console.log(many.embeddings); // number[][], in input order
 
 For retrieval, keep each batch vector alongside its input document. The SDK handles batch splitting and returns the vectors in input order. [Single and batch return fields](https://casai.run/documentation/reference/embedder/?view=return#return)
 
+To give an agent search, expose a tool that accepts a text query and returns matching documents. Its implementation can call an ordinary Embedder and pass `result.embedding` directly to the index. This is the migration path for `Embedder.asTool`. [Retrieval example](../phase5-implementation.md#embedding-tool-results-in-retrieval) · [Embedder migration](../api-surface-improvements-plan.md#7-retire-the-embedder-tool-form)
+
 Use `input` for either one string or an array in configuration and `.run()`. Per-call settings go through `.run()`:
 
 <!-- typecheck: embedding-settings -->
@@ -3380,15 +3699,13 @@ await embedder.run({ input: 'Another document', abortSignal: AbortSignal.timeout
 
 Use `embedder.run()` when `input` is already configured. Supply `input` to replace it for a call. [Embedder input and overrides](https://casai.run/documentation/reference/embedder/?view=config#property-input)
 
-All input modifiers and `.asTool` are supported. `.withText` keeps the plain call form: pass a string or string array directly. With a template, script, function or loading modifier, `input` holds the source and ordinary calls supply preparation context. Text loaders and templates produce one string; a script or function preparer can return a string or string array. A plain tool, including `.withText.asTool`, declares `{ input }` in its input schema; a prepared tool declares the context fields its source consumes.
-
-As a tool, an Embedder returns vectors. Models can't compute with them, so this is an uncommon use, mainly for tool workflows where the application or another step consumes the vectors.
-
-To use the vectors in an answer workflow, see [Embedding and RAG integration](#guide-embedding-and-rag-integration).
+A plain Embedder takes a string or a string array. When `input` is configured, use `embedder.run({ context })` to supply call context. A template, script, function or loaded source can use `embedder(context)` or `embedder(source, context)`. Text files and templates produce one string. A script or function can return a string or a string array. [Embedding and RAG integration](#guide-embedding-and-rag-integration)
 
 <a id="guide-rank-retrieved-candidates" name="guide-rank-retrieved-candidates"></a>
 
 ### Rank retrieved candidates
+
+Configure documents when creating a reranking tool that uses a text template or a loaded query. A literal tool can instead accept a public `query` whose schema produces `{ query, documents }`. A function or script can also return that pair. Casai checks the prepared documents before dispatch.
 
 `Reranker` orders candidate documents by relevance to a query. Use it after keyword, vector, or hybrid retrieval to select useful context for an LLMAgent or improve search results.
 
@@ -3443,6 +3760,8 @@ Use Embedder to index document text and embed search queries with the same model
 <a id="guide-migrating-existing-applications" name="guide-migrating-existing-applications"></a>
 
 ### Migrating existing applications
+
+Casai’s `GenerateTextResult` and `StreamTextResult` use the SDK’s type argument order `<Tools, RuntimeContext, Output>`. Move an explicit output from the second slot to the third. For the default context, use `Record<string, unknown>` in the second slot. An output that also satisfies the record constraint can compile in the old slot and silently select text. New callback annotations can use `StreamTextEndEvent` from `ai`. The deprecated `StreamTextOnFinishEvent` alias retains its original generic order. [Public API migration table](../api-surface-improvements-plan.md#migration-notes-for-the-release)
 
 Replace `race(loaders, groupName?)` with `raceLoaders(loaders)`. Group names and the `RaceGroup`/`RaceLoader` types are removed. `.config.loader` now keeps nested arrays and races; use `LoaderGroup` for its type. `LoaderInput` also accepts `raceParent(...)` and `overrideParent(...)`.
 

@@ -64,6 +64,7 @@ function describeProperty(property, spec, { definition, mode, selected, runKeys,
   const isMain = name === definition?.main;
   const input = { ...Object.fromEntries(records(definition ? `${spec.types}_inputs` : null).map(property => [property.name, property.type])), ...spec.inputTypes };
   const sourceKind = sourceModes[mode];
+  const toolConstruction = !spec.fragment && selected.includes('asTool') && (local.toolConstruction?.[mode] ?? local.toolConstruction?.default);
   const sourceTypes = {
     direct: input.direct,
     template: input.template,
@@ -72,7 +73,7 @@ function describeProperty(property, spec, { definition, mode, selected, runKeys,
   };
   const requiredAtCreation = !spec.fragment && (definition?.required.includes(name)
     || (mode?.endsWith('-name') ? name === 'loader' : definition?.inlineRequired?.includes(name))
-    || (selected.includes('asTool') && (name === 'inputSchema' || definition?.toolRequired?.includes(name) || (isMain && mode !== 'text'))));
+    || (selected.includes('asTool') && (definition?.toolRequired?.includes(name) || (isMain && mode !== 'text') || toolConstruction === true)));
   const constructor = !['abortSignal', 'messageHistory'].includes(name);
   const positional = definition && ((isMain && !spec.fixedImplementation) || spec.positional?.includes(name)
     || name === 'context' && (spec.coded || spec.contextPositional || mode !== 'text' || selected.includes('asTool')));
@@ -92,7 +93,9 @@ function describeProperty(property, spec, { definition, mode, selected, runKeys,
     description: sourceDescription ?? local.description ?? native?.description ?? property.description ?? '',
     descriptionOrigin: sourceDescription || local.description ? 'casai' : native?.source?.package ?? 'casai',
     default: Object.hasOwn(local, 'default') ? local.default : property.tags?.find(tag => ['default', 'defaultValue'].includes(tag.name))?.text ?? native?.tags?.find(tag => ['default', 'defaultValue'].includes(tag.name))?.text ?? null,
-    required: { construction: Boolean(requiredAtCreation), operation: requiredForOperation, description: local.required ?? (requiredAtCreation ? 'Required when constructing the finished component, possibly inherited.' : isMain ? 'Must resolve from configuration or invocation unless an alternative native input satisfies the operation.' : 'Optional.') },
+    required: { construction: Boolean(requiredAtCreation), operation: requiredForOperation,
+      ...(typeof toolConstruction === 'string' ? { constructionWhen: toolConstruction } : {}),
+      description: local.required ?? (requiredAtCreation ? 'Required when constructing the finished component, possibly inherited.' : isMain ? 'Must resolve from configuration or invocation unless an alternative native input satisfies the operation.' : 'Optional.') },
     locations, override: local.override ?? spec.override ?? (runKeys.includes(name) ? 'Supported through .run(); see the property-specific merge/clearing rule.' : 'Fixed at construction; derive a component to replace it.'),
     inheritance: local.inheritance ?? commonInheritance,
     scope: local.scope ?? 'component', origin, adaptation: local.adaptation ?? null,
@@ -125,9 +128,10 @@ function methodReference(method, properties) {
 
 function invocationMethods(component, spec, definition, properties, options, tool) {
   const callable = Boolean(definition);
+  const source = { withTemplate: 'template', withScript: 'script', withFunction: 'prepare', loadText: 'fileName', loadTemplate: 'fileName', loadScript: 'fileName' }[sourceMode(options)];
   return [
     ...(callable ? [
-      { name: 'call', signature: spec.call, description: spec.callDescription ?? 'Shorthand invocation: pass the main arguments directly in the order shown. `component(input)` and the corresponding `component.run({ ... })` call execute the same component and return the same kind of result. You can omit configured arguments when the remaining argument types are unambiguous.' },
+      { name: 'call', signature: typeof spec.call === 'function' ? spec.call(source, tool) : spec.call, description: spec.sourceCallDescriptions?.[sourceMode(options)] ?? spec.callDescription ?? 'Shorthand invocation: pass the main arguments directly in the order shown. `component(input)` and the corresponding `component.run({ ... })` call execute the same component and return the same kind of result. You can omit configured arguments when the remaining argument types are unambiguous.' },
       { name: 'run', signature: spec.runSignature ?? 'component.run({ context?, ...supportedInputsAndOverrides })', description: spec.runDescription ?? 'Pass the component\'s input properties by name, such as `prompt`, `input`, `text` or `audio`. Pass structured application data under `context`. You can also include supported per-call settings, such as `abortSignal`, without changing the reusable configuration. Supply required values that are not already configured.', propertyIds: Object.values(properties).filter(property => property.locations.includes('run')).map(property => property.id) },
       { name: 'config', signature: 'component.config', description: 'The resolved configuration. Treat it as immutable; construct a new component to replace captured dependencies.' },
     ] : []),

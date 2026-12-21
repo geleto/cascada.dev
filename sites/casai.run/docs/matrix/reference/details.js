@@ -79,7 +79,7 @@ export const detailProperties = {
   MediaSettings: fields({
     track: 'A non-negative zero-based absolute container stream index, not the ordinal audio-track number. Omit for the native best audio stream. Missing, non-audio or undecodable selections fail. For a video at index 0 and audio at index 1, select track: 1. This does not select channels within an audio track.',
     format: 'Optional native input demuxer name. Omit to let FFmpeg detect the container using content and native filename/extension/MIME hints. It is not an output encoding or a model format. Raw input may need an explicit demuxer and native raw-format options.',
-    options: 'Input AVOptions with native names, scalar values and units. For example headers: "Authorization: Bearer TOKEN\\r\\n" for an HTTP input. This is not a CLI argument list, output settings or model headers. Native handling determines applicability and may ignore unknown options.',
+    options: 'Input AVOptions use native names, scalar values and units. For example, headers: "Authorization: Bearer TOKEN\\r\\n" authenticates the HTTP media request. For private URLs, import { Log, AV_LOG_QUIET } from "node-av" and call Log.setLevel(AV_LOG_QUIET) at Node startup. FFmpeg diagnostics can print signed URLs to stderr. The host controls this setting for the whole process. Native handling determines which options apply.',
   }),
   Timeout: fields({
     totalMs: 'Total time limit for the call, in milliseconds.',

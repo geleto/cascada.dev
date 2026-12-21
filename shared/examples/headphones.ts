@@ -10,7 +10,7 @@ import {
 
 // Share a model across both agents.
 const defaults = Config({
-  model: openai('gpt-4o-mini')
+  model: openai.chat('gpt-4o-mini')
 });
 
 // Stream each complete model name as it arrives.

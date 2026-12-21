@@ -32,8 +32,8 @@ test('Apache uses the same grouped form routes and preserves query strings', () 
   const published = readFileSync('dist/casai.run/.htaccess', 'utf8');
   assert.ok(published.includes(routes.apache));
   const allRules = [...routes.apache.matchAll(/^RewriteRule (\S+) (\S+) (\S+)$/gm)];
-  assert.equal(allRules.length, 6, 'four form rules and two grouped legacy rules');
-  const rules = allRules.slice(2);
+  assert.equal(allRules.length, 7, 'four form rules and three grouped legacy rules');
+  const rules = allRules.slice(-4);
   assert.match(rules[3][3], /END/);
   for (const selection of selections) {
     const path = `documentation/reference/${selection.id.toLowerCase()}/`;
@@ -46,8 +46,11 @@ test('Apache uses the same grouped form routes and preserves query strings', () 
   assert.doesNotMatch(published, /HTTP_USER_AGENT|Googlebot/i);
 });
 
-test('retired voice names and collected transcription tools retain their public URLs', () => {
-  const rules = [...routes.apache.matchAll(/^RewriteRule (\S+) (\S+) (\S+)$/gm)].slice(0, 2);
+test('retired voice, transcription and Embedder tool URLs redirect to supported forms', () => {
+  const rules = [...routes.apache.matchAll(/^RewriteRule (\S+) (\S+) (\S+)$/gm)].slice(0, -4);
+  for (const suffix of ['', '_withtemplate', '_withscript', '_withfunction', '_loadtext', '_loadtemplate', '_loadscript']) {
+    assert.equal(routes.aliases.get(`embedder${suffix}_astool`), `embedder${suffix}`);
+  }
   for (const [old, current] of routes.aliases) for (const suffix of ['', '/', '/index.html', '/README.md', '/reference.json']) {
     const source = `/documentation/reference/${old}${suffix}`;
     const expected = `/documentation/reference/${current}/${suffix.replace(/^\//, '')}`;
@@ -61,6 +64,7 @@ test('retired voice names and collected transcription tools retain their public 
   }
   assert.equal(routes.resolve(new URL('/documentation/reference/voicesessionsetup_unknown/', origin)), null);
   assert.equal(routes.resolve(new URL('/documentation/reference/transcriber_withtemplate_asstream_astool/', origin)), null);
+  assert.equal(routes.resolve(new URL('/documentation/reference/embedder_asstream_astool/', origin)), null);
 });
 
 test('the complete website stays within a small static-file and storage budget', () => {

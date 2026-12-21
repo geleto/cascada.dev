@@ -8,9 +8,12 @@ export function createReferenceRoutes(selections) {
   const known = new Set(ids);
   const voiceSuffixes = ids.filter(id => id.startsWith('voiceagentbackend')).map(id => id.slice('voiceagentbackend'.length));
   const collectedSources = ['withscript', 'withfunction', 'loadscript'].filter(source => known.has(`transcriber_${source}_astool`));
+  const formerEmbedderTools = ['embedder', 'embedder_withtemplate', 'embedder_withscript', 'embedder_withfunction',
+    'embedder_loadtext', 'embedder_loadtemplate', 'embedder_loadscript'].filter(id => known.has(id) && !known.has(`${id}_astool`));
   const aliases = new Map([
     ...voiceSuffixes.map(suffix => [`voicesessionsetup${suffix}`, `voiceagentbackend${suffix}`]),
     ...collectedSources.map(source => [`transcriber_${source}_asstream_astool`, `transcriber_${source}_astool`]),
+    ...formerEmbedderTools.map(id => [`${id}_astool`, id]),
   ]);
   const legacy = '/documentation/quick-reference';
   function resolve(url) {
@@ -36,6 +39,7 @@ export function createReferenceRoutes(selections) {
   const aliasRules = [
     voiceSuffixes.length ? `RewriteRule ^${prefix}voicesessionsetup(${voiceSuffixes.join('|')})(?:/(index\\.html|README\\.md|reference\\.json)?)?$ ${basePath}voiceagentbackend$1/$2 [R=301,END]` : '',
     collectedSources.length ? `RewriteRule ^${prefix}transcriber_(${collectedSources.join('|')})_asstream_astool(?:/(index\\.html|README\\.md|reference\\.json)?)?$ ${basePath}transcriber_$1_astool/$2 [R=301,END]` : '',
+    formerEmbedderTools.length ? `RewriteRule ^${prefix}(${formerEmbedderTools.join('|')})_astool(?:/(index\\.html|README\\.md|reference\\.json)?)?$ ${basePath}$1/$2 [R=301,END]` : '',
   ].filter(Boolean).join('\n');
   const apache = `# All component forms share the reference page and data bundle.
 RewriteEngine On

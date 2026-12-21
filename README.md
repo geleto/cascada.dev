@@ -48,6 +48,14 @@ The `codeExample` shortcode renders example files at build time, preserving
 literal Cascada Template syntax. The homepage Markdown opts into Nunjucks for
 these inserts; other Markdown keeps template evaluation disabled.
 
+For a standalone homepage example, add a source file to `shared/examples/`
+and reference it with `codeExample` in the homepage Markdown. Run
+`npm run examples:check` with a sibling `../casai` checkout and its dependencies
+installed. This optional command uses Casai's TypeScript compiler to check all
+homepage TypeScript files against its current source without emitting files
+or calling providers. Declarations in `tests/examples/` supply the application
+helpers used by the page summary and headphones examples.
+
 The Casai homepage uses the canonical `simple` matrix profile; the unified
 documentation uses `full`. Profiles live in Casai's `docs/matrix/profiles.js` and
 arrive through `matrix:sync`, so both views share examples and selection rules.

@@ -1,4 +1,5 @@
 import { renderDocumentation } from '../../../scripts/docs-render.mjs';
+import { sourceUrl } from '../docs/matrix/matrix.js';
 import { basePath } from './state.mjs';
 import { escape } from './render.mjs';
 import { referenceLink } from './links.mjs';
@@ -9,11 +10,15 @@ export const documentationUrl = `${basePath}documentation.md`;
 export const readAllUrl = `${basePath}all/`;
 const origin = 'https://casai.run';
 const marker = id => `<a id="${id}" name="${id}"></a>`;
-// One public-URL resolver serves chapters, reference prose and the full export.
-// Authored HTTPS links continue to work directly on GitHub.
+// Resolve relative files from the authored chapter, regardless of the published page URL.
+function guideLink(href, revision) {
+  if (!href || /^(?:[#/?]|[a-z][a-z\d+.-]*:)/i.test(href)) return referenceLink(href);
+  return new URL(href, sourceUrl({ path: 'docs/matrix/documentation.md' }, revision)).href;
+}
+
 export function chapterPublication(source, revision) {
   const rendered = renderDocumentation(source, revision, {
-    explicitAnchors: true, anchorPrefix: 'guide-', resolveLink: referenceLink, highlight: true,
+    explicitAnchors: true, anchorPrefix: 'guide-', resolveLink: href => guideLink(href, revision), highlight: true,
     isReferenceLink: href => href.startsWith(basePath) && !href.includes('/all/') && !/\.(md|json)(?:#|$)/.test(href),
   });
   const chapters = rendered.headings.filter(h => h.level === 2);
@@ -27,7 +32,7 @@ export function completeDocumentation({ source, entries, introduction, provenanc
   const { targets } = reference;
   const link = (title, id) => `[${title}](#${id})`;
   const resolve = href => {
-    const normalized = referenceLink(href);
+    const normalized = guideLink(href, provenance.commit);
     if (!normalized.startsWith(basePath)) return normalized.startsWith('/') ? origin + normalized : normalized;
     const url = new URL(normalized, origin);
     if (url.pathname === readAllUrl || url.pathname === documentationUrl) return url.hash || '#ref-introduction';

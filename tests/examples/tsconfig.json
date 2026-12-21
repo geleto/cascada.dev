@@ -1,0 +1,15 @@
+{
+  "extends": "../../../casai/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "customConditions": ["casai-source"],
+    "types": ["node"],
+    "typeRoots": ["../../../casai/node_modules/@types"],
+    "paths": {
+      "casai": ["../../../casai/src/index.ts"],
+      "*": ["../../../casai/node_modules/*"]
+    },
+    "rootDirs": ["../../shared/examples", "."]
+  },
+  "include": ["../../shared/examples/*.ts"]
+}

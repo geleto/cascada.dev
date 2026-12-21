@@ -11,6 +11,7 @@
     "docs:update": "node scripts/docs.mjs --refresh",
     "docs:generate": "node scripts/docs.mjs",
     "test": "npm run build && node --test --test-concurrency=1",
+    "examples:check": "node ../casai/node_modules/@typescript/native/bin/tsc -p tests/examples",
     "matrix:sync": "node scripts/matrix-sync.mjs",
     "matrix:check": "node scripts/matrix-sync.mjs --check"
   },

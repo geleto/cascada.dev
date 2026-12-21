@@ -4,7 +4,7 @@ templateEngineOverride: njk,md
 title: Casai - AI orchestration for JavaScript and TypeScript
 home: true
 simpleMatrix: true
-description: Build AI agents and workflows in JavaScript and TypeScript. Compose reusable components with simple code, automatic concurrency and streaming.
+description: Build AI workflows in JavaScript and TypeScript. Run independent steps concurrently, stream results between agents and process audio in the browser or Node.js.
 ---
 <section class="hero" aria-labelledby="hero-title">
 <div class="container">
@@ -29,17 +29,9 @@ description: Build AI agents and workflows in JavaScript and TypeScript. Compose
 
 <div class="why-copy">
 
-### Simple code. Concurrent workflows.
+**AI agents spend much of their time waiting** for models, tools and APIs. Casai runs independent calls concurrently, even when you write them one after another.
 
-**AI agents spend most of their time waiting.** They wait for models, tools, web pages, APIs and databases - sometimes for seconds, even minutes.
-
-Normally, speeding that up means either juggling async code by hand or forcing your logic into rigid graphs and state machines where fast steps wait at chokepoints for slow ones.
-
-Casai makes AI workflows easier to write and faster to run. Define agents, prompts and tools in JavaScript or TypeScript, then orchestrate them as plain sequential [CascadaScript](https://cascada.dev/cascada-script/) - no `async`, no `await`, no graph to wire up. The runtime follows your logic to run independent operations concurrently, starting each as soon as its inputs are ready. The results are guaranteed to be identical to sequential execution - only much faster. ([See a workflow in action ↓](#concurrency))
-
-### Components {id="why-components-title"}
-
-Agents, templates, scripts and your own functions share a [consistent interface](#components). Configure them once and reuse them across workflows. Model components use the [Vercel AI SDK](https://ai-sdk.dev/docs/introduction), so you can choose from its [supported providers](https://ai-sdk.dev/providers/ai-sdk-providers).
+Define agents and tools in JavaScript or TypeScript. Write your workflow in [CascadaScript](https://cascada.dev/cascada-script/) using familiar loops and conditions, without `async` or `await`. [See a workflow in action ↓](#concurrency)
 
 </div>
 </div>
@@ -92,7 +84,7 @@ Configure once. Call with new inputs. Reuse across workflows.
 
 Use AI agents, templates, scripts and your own functions through one familiar interface. A template, script or function can turn your data into the prompts and inputs each component needs.
 
-Share models, tools and defaults with [`Config`](/documentation/reference/config/#component-factories), then customize each component. Keep inputs and returned values compatible, and you can swap an implementation without rewriting the workflow.
+Choose from the [providers supported by the Vercel AI SDK](https://ai-sdk.dev/providers/ai-sdk-providers). Share models, tools and defaults with [`Config`](/documentation/reference/config/#component-factories), then customize each component. Keep inputs and returned values compatible, and you can swap an implementation without rewriting the workflow.
 
 </div>
 {{ casaiSimpleMatrix | safe }}
@@ -123,40 +115,61 @@ Use these tools alongside [AI SDK tools](https://ai-sdk.dev/docs/ai-sdk-core/too
 </div>
 </section>
 
-<section id="concurrency" class="feature feature-tinted feature-reversed" aria-labelledby="concurrency-title">
+<section id="streaming" class="feature feature-tinted feature-reversed" aria-labelledby="streaming-title">
 <div class="container feature-grid">
 <div class="feature-copy">
 
-## Start sooner.<br> Use results as they arrive. {id="concurrency-title"}
+## Start sooner.<br> Use results as they arrive. {id="streaming-title"}
 
-Process the first result while the rest are still arriving, using normal, sequential code.
+Streaming lets the next step start before the current one finishes.
 {.lead}
 
-A regular `for` loop processes each streamed item as it arrives. Independent iterations run concurrently, while collected results keep their original order.
+Turn meeting notes into a checklist. Show the first task while the agent writes the rest.
 
-In the example, one agent streams four headphone suggestions, your APIs fetch the details, and another agent summarizes each product.
+One request gives you both [live updates](/documentation/reference/llmagent_asstream/#component-factories) and the finished checklist.
+
+People can read an answer or [listen to it](/documentation/reference/#guide-streaming-speech) while the agent is still writing.
+
+**In development**<br>
+[Stream a report section by section](/documentation/reference/#guide-streaming-through-templates-and-scripts). Readers can start with the introduction while agents finish the rest.
+
+[Explore streaming →](/documentation/reference/#guide-streaming)
+
+</div>
+
+{% codeExample "stream-tasks.ts", "TypeScript · stream action items", "Stream action items from meeting notes", "stream-tasks-code" %}
+
+</div>
+</section>
+
+<section id="concurrency" class="feature" aria-labelledby="concurrency-title">
+<div class="container feature-grid">
+<div class="feature-copy">
+
+## Combine streaming<br> and concurrency. {id="concurrency-title"}
+
+A regular `for` loop in [CascadaScript](https://cascada.dev/cascada-script/) can process a stream. Independent iterations run concurrently.
+{.lead}
 
 <div class="workflow-explanation">
 
-1. ### Find 4 headphones, streaming each result
+1. ### Start with the first suggestion
 
-   Start processing each product as its name arrives, while the agent is still producing the list.
+   An agent recommends four headphone models. Your app starts looking up the first one while the agent is still suggesting the others.
 
-2. ### Fetch specs, reviews and prices, then summarize
+2. ### Fetch details and summarize
 
-   Those lookups run concurrently, across products too. Each summary waits only for its own inputs.
+   Your APIs fetch specs, reviews and prices concurrently across products. A second agent starts each summary as soon as its own inputs are ready.
 
-3. ### Return summaries in the original order
+3. ### Keep the original order
 
-   Summaries can finish in any order. The collected results follow the original product list, just as they would in a sequential loop.
+   The fourth summary can finish first. It still appears fourth in the comparison.
 {.workflow-steps}
 
 </div>
 
-The demo illustrates the timing; the code tabs show the workflow and its components. Connect the example to your own product APIs.
+The animation shows the timing. Open the code tabs to see where your product APIs fit in.
 {.example-note}
-
-Your app can also display generated text or play supported audio as it arrives. Steps that need the whole result wait for the stream to finish.
 
 </div>
 <div class="example-tabs casai-examples">
@@ -178,6 +191,52 @@ Your app can also display generated text or play supported audio as it arrives. 
 <div id="components-panel" class="example-tabpanel" role="tabpanel" aria-labelledby="components-tab" tabindex="0" hidden>
 
 {% codeExample "headphones.ts", "TypeScript · headphones.ts", "Casai components example", "casai-components-code" %}
+
+</div>
+</div>
+</div>
+</section>
+
+<section id="media" class="feature feature-tinted feature-reversed" aria-labelledby="media-title">
+<div class="container feature-grid">
+<div class="feature-copy">
+
+## Audio, images and video.<br> In the browser and Node.js. {id="media-title"}
+
+Stream audio as you record. [Transcribe speech](/documentation/reference/#guide-streaming-transcription) or [translate it](/documentation/reference/#guide-translator) on the fly.
+{.lead}
+
+[Talk to an agent](/documentation/reference/#guide-browser-voice-sessions) in real time. Or combine models so one can [read the first sentence aloud](/documentation/reference/#guide-streaming-speech) while another writes the next.
+
+Casai handles [audio conversion](/documentation/reference/#guide-recorded-audio-and-optional-codecs) when needed. To transcribe a video, your browser can send just the audio.
+
+Ask an agent about a [photo or screenshot](/documentation/reference/#guide-images-and-files-in-llmagent-messages). [Create and edit images](/documentation/reference/#guide-imagegenerator) by describing what you want.
+
+**In development**<br>
+[Casai’s own browser client for voice chat](/documentation/reference/#guide-browser-voice-sessions-planned) and [video generation from text and images](/documentation/reference/#guide-video-generation-planned).
+
+[Explore media →](/documentation/reference/#guide-media)
+
+</div>
+<div class="example-tabs casai-examples">
+<div class="example-tablist" role="tablist" aria-label="Media examples" hidden>
+<button id="captions-tab" class="example-tab" type="button" role="tab" aria-controls="captions-panel" aria-selected="true">Live captions</button>
+<button id="video-tab" class="example-tab" type="button" role="tab" aria-controls="video-panel" aria-selected="false" tabindex="-1">Video to text</button>
+<button id="summary-tab" class="example-tab" type="button" role="tab" aria-controls="summary-panel" aria-selected="false" tabindex="-1">Spoken summary</button>
+</div>
+<div id="captions-panel" class="example-tabpanel" role="tabpanel" aria-labelledby="captions-tab" tabindex="0">
+
+{% codeExample "live-captions.ts", "TypeScript · stream audio from the browser", "Show live captions from a browser recording", "live-captions-code" %}
+
+</div>
+<div id="video-panel" class="example-tabpanel" role="tabpanel" aria-labelledby="video-tab" tabindex="0" hidden>
+
+{% codeExample "transcribe-video.ts", "TypeScript · extract audio in the browser", "Transcribe the audio from a video in the browser", "transcribe-video-code" %}
+
+</div>
+<div id="summary-panel" class="example-tabpanel" role="tabpanel" aria-labelledby="summary-tab" tabindex="0" hidden>
+
+{% codeExample "spoken-summary.ts", "TypeScript · use a streaming speech model", "Turn a recording into a spoken summary", "spoken-summary-code" %}
 
 </div>
 </div>

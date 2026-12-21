@@ -544,7 +544,7 @@ test('Config source and behavior choices update inheritance examples and compati
   assert.equal(ui.$('[data-source][aria-pressed="true"]'), null);
   assert.doesNotMatch(ui.$('.ref-source-reference').textContent, /Inherit/);
   assert.equal(ui.$('[data-choice="loads"]'), null);
-  assert.match(ui.$('.ref-control-note').textContent, /inheriting component must support/);
+  assert.equal(ui.$('.ref-control-note').textContent, describe('Config').info.selectionNote);
   assert.doesNotMatch(ui.$('#component-input').textContent, /null/);
   assert.ok(ui.$('[data-view="sources"]'));
   await ui.click('[data-source="text"]');
@@ -684,7 +684,8 @@ test('configuration follows source and tool applicability without duplicate setu
   await ui.change('[data-choice="asTool"]', true);
   assert.equal(ui.$('#section-variants > h3').textContent, 'Tool configuration');
   assert.ok(ui.$('#property-toolContextSchema'));
-  assert.equal(ui.$('#property-inputSchema').closest('.ref-config-section').id, 'section-essential');
+  assert.equal(ui.$('#property-inputSchema').closest('.ref-config-section').id, 'section-common');
+  assert.match(ui.$('#property-inputSchema').textContent, /A tool with no effective schema accepts an empty object/);
   await ui.click('[data-source="function"]');
   for (const property of ['filters', 'renderOptions', 'loader']) assert.equal(ui.$(`#property-${property}`), null);
   await ui.click('#component-input a[href="#section-source"]');
@@ -697,8 +698,8 @@ test('configuration follows source and tool applicability without duplicate setu
 test('input help explains concrete values and how the selected source uses context', async t => {
   const ui = await setup(t);
   const input = () => ui.$('#component-input .ref-contract-body');
-  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | ModelMessage | ModelMessage[]');
-  assert.match(input().textContent, /one message object, or an array of messages/);
+  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | PromptMessage | readonly PromptMessage[]');
+  assert.match(input().textContent, /one message object, or a readonly list of messages/);
   assert.match(input().textContent, /role: "user", content: "Summarize this report\."/);
   await ui.click('[data-source="template"]');
   assert.match(ui.$('.ref-source-summary').textContent, /Cascada Template text.*context object/);
@@ -712,16 +713,17 @@ test('input help explains concrete values and how the selected source uses conte
   assert.match(ui.$('.ref-source-summary').textContent, /JavaScript function.*prompt.*context/);
   assert.match(input().textContent, /validates application values when inputSchema is configured/);
   await ui.click('[data-component-choice="Transcriber"]');
-  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | URL | Uint8Array… | ArrayBuffer… | Blob | File | AudioBuffer… | Int16Array… | Int32Array… | Float32Array… | Float64Array… | ReadableStream<…>');
+  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | URL | RawAudio | TranscriptionFile');
   assert.match(input().textContent, /encoded file, bytes, base64 or a native URL/);
   assert.match(input().textContent, /reads the source format from a WAV or AudioBuffer/);
   assert.match(input().textContent, /headerless sample arrays, supply the sample rate and channel count/);
-  assert.match(input().textContent, /fresh raw stream can go straight to a matching model format/);
+  assert.match(input().textContent, /matching recording or ordered byte stream in its original format/);
+  assert.match(input().textContent, /\.loadsAudio.*in the browser.*FFmpeg on Node\.js/);
   await ui.click('[data-component-choice="Decision"]');
-  assert.match(input().textContent, /ordered array of text, file and JSON parts/);
+  assert.match(input().textContent, /type of text, file or json/);
   await ui.click('[data-component-choice="ImageGenerator"]');
-  assert.match(input().textContent, /required images and optional text and mask/);
-  assert.match(input().textContent, /base64 string or binary data/);
+  assert.match(input().textContent, /readonly list of references, optional instructions and an optional mask/);
+  assert.equal(ui.$('.ref-contract-type .ref-type').textContent, 'string | { images: readonly ImageInput[]; text?: string; mask?: ImageInput }');
 });
 
 test('legacy Info URLs restore the Notes tab and retain concept anchors', async t => {

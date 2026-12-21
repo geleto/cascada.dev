@@ -65,6 +65,27 @@ test('Blog articles lists every article after the matrix and publishes one check
   }
 });
 
+test('homepage streaming and media examples link to the corresponding local guide chapters', () => {
+  const home = JSDOM.fragment(read(`${output}/index.html`));
+  const guide = readPage(basePath);
+  for (const section of ['streaming', 'media']) {
+    const block = home.getElementById(section);
+    assert.ok(block.querySelector(`a[href="${basePath}#guide-${section}"]`));
+    for (const link of block.querySelectorAll('a')) {
+      const href = link.getAttribute('href');
+      const url = new URL(href, 'https://casai.run');
+      assert.ok(url.pathname === basePath || routes.resolve(url)?.file === 'documentation/reference/index.html', href);
+      assert.ok(guide.includes(`id="${url.hash.slice(1)}"`), href);
+    }
+  }
+  assert.ok(home.querySelector('#media .lead a[href$="#guide-streaming-transcription"]'));
+  assert.ok(home.querySelector('#media a[href$="#guide-browser-voice-sessions"]'));
+  for (const chapter of ['browser-voice-sessions-planned', 'video-generation-planned']) {
+    const link = home.querySelector(`#media a[href$="#guide-${chapter}"]`);
+    assert.equal(link.closest('p').querySelector('strong').textContent, 'In development');
+  }
+});
+
 test('explicit chapter anchors survive title changes, work on GitHub and produce one HTML target', () => {
   const original = '<a id="guide-stable" name="guide-stable"></a>\n\n## Original title\n\n[Jump](#guide-stable)';
   for (const text of [original, original.replace('Original title', 'Better title')]) {
@@ -96,6 +117,12 @@ test('shared reference routes and complete publications have coherent navigation
   assert.ok(form.includes(`rel="canonical" href="https://casai.run${basePath}"`));
   const complete = read(`${output}${basePath}documentation.md`);
   const all = read(`${output}${basePath}all/index.html`);
+  for (const target of ['docs/examples/recorder-audio.mjs', 'docs/matrix/README.md#composing-inputs', 'tests/MediaHandoff.unit.test.mjs']) {
+    const url = `${provenance.repository}/blob/${provenance.commit}/${target}`;
+    assert.ok(main.includes(`href="${url}"`), url);
+    assert.ok(complete.includes(`](${url})`), url);
+    assert.ok(all.includes(`href="${url}"`), url);
+  }
   assert.doesNotMatch(all, /&amp;#124;/, 'TypeScript union pipes render correctly inside tables');
   assert.ok(all.includes(renderDocumentation(complete, provenance.commit, { explicitAnchors: true, anchorPrefix: 'ref-', highlight: true }).html));
   const ids = idsOf(all), targets = new Set(ids);

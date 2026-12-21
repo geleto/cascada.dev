@@ -155,3 +155,48 @@ test('homepages share current examples and Casai publishes the canonical compone
     for (const link of document.querySelectorAll('a[href^="#"]')) assert.ok(document.getElementById(link.hash.slice(1)), link.href);
   }
 });
+
+test('Casai copies the selected streaming and media examples and keeps tab groups independent', async t => {
+  const { window } = new JSDOM(readFileSync('dist/casai.run/index.html', 'utf8'), {
+    url: 'https://casai.run/', runScripts: 'outside-only', pretendToBeVisual: true,
+  });
+  t.after(() => window.close());
+  const { document } = window;
+  const tabs = [...document.querySelectorAll('#media [role="tab"]')];
+  assert.deepEqual(tabs.map(tab => tab.id), ['captions-tab', 'video-tab', 'summary-tab']);
+  for (const [index, tab] of tabs.entries()) {
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    assert.equal(panel.getAttribute('aria-labelledby'), tab.id);
+    assert.equal(tab.getAttribute('aria-selected'), String(index === 0));
+    assert.equal(panel.hidden, index !== 0);
+  }
+
+  let copied;
+  window.matchMedia = () => ({ matches: false, addEventListener() {} });
+  window.navigator.clipboard = { async writeText(text) { copied = text; } };
+  const bundle = document.querySelector('script[src^="/assets/main-"]').getAttribute('src');
+  window.eval(readFileSync(join('dist/casai.run', bundle), 'utf8'));
+  assert.equal(document.querySelector('#media [role="tablist"]').hidden, false);
+
+  for (const [section, example] of [
+    ['streaming', 'stream-tasks'], ['captions-panel', 'live-captions'],
+    ['video-panel', 'transcribe-video'], ['summary-panel', 'spoken-summary'],
+  ]) {
+    const tab = tabs.find(tab => tab.getAttribute('aria-controls') === section);
+    if (tab && tab !== tabs[0]) tab.click();
+    const code = document.querySelector(`#${section} #${example}-code`);
+    const source = readFileSync(`shared/examples/${example}.ts`, 'utf8').replace(/\r\n/g, '\n').trimEnd();
+    assert.equal(code.textContent.trimEnd(), source);
+    const button = code.closest('figure').querySelector('.copy-button[aria-label]');
+    assert.equal(button.closest('[hidden]'), null);
+    button.click();
+    await Promise.resolve();
+    assert.equal(copied.trimEnd(), source);
+  }
+  assert.equal(document.getElementById('video-panel').hidden, true);
+  tabs[2].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  assert.equal(document.activeElement, tabs[0]);
+  assert.equal(document.getElementById('captions-panel').hidden, false);
+  assert.equal(document.getElementById('summary-panel').hidden, true);
+  assert.equal(document.getElementById('workflow-panel').hidden, false);
+});
